@@ -1,6 +1,8 @@
 import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry } from 'three';
 import { BALL_RADIUS, predictShot, type TableGeometry, type Vec2 } from '@sinuca/core';
 import type { GameController } from '../game/GameController';
+import { createPocketProfile, createPocketSelection } from './table/pocketProfile';
+import { createKitchenArea } from './table/kitchenArea';
 
 const Y = BALL_RADIUS;
 const WHITE = 0xffffff;
@@ -57,26 +59,24 @@ export class AimGuide {
     basic(WHITE, 0.8),
   );
   private readonly pocketRings: Mesh[] = [];
-  private readonly kitchen = new Mesh(
-    new PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    basic(WHITE, 0.05),
-  );
+  private readonly kitchen: Mesh<ReturnType<typeof createKitchenArea>, MeshBasicMaterial>;
 
   constructor(private readonly table: TableGeometry) {
+    this.kitchen = new Mesh(createKitchenArea(table), basic(WHITE, 0.05));
+    this.kitchen.name = 'break-placement-area';
+    this.kitchen.material.depthTest = true;
+    this.kitchen.position.y = 0.6;
     for (const m of [this.ghost, this.handRing, this.kitchen]) {
       m.renderOrder = 10;
       this.group.add(m);
     }
-    const { headStringX, spec } = table;
-    this.kitchen.scale.set(headStringX, 1, spec.width);
-    this.kitchen.position.set(headStringX / 2, 0.5, spec.width / 2);
     this.kitchen.renderOrder = 1;
     for (const p of table.pockets) {
-      const ring = new Mesh(
-        new RingGeometry(p.radius + 8, p.radius + 15, 64).rotateX(-Math.PI / 2),
-        basic(GOLD, 0.9),
-      );
-      ring.position.set(p.center.x, 60, p.center.y);
+      const profile = createPocketProfile(p, table);
+      const ring = new Mesh(createPocketSelection(profile), basic(GOLD, 0.9));
+      ring.name = `pocket-selection-${p.id}`;
+      ring.position.set(p.center.x, 0, p.center.y);
+      ring.material.depthTest = false;
       ring.renderOrder = 11;
       this.pocketRings.push(ring);
       this.group.add(ring);

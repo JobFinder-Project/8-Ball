@@ -1,12 +1,67 @@
 import { CylinderGeometry, Group, Mesh, SphereGeometry, type Material } from 'three';
-import { BALL_RADIUS, CUE_BALL, type Ball, type Spin } from '@sinuca/core';
+import { BALL_RADIUS, CUE_BALL, type Ball, type Spin, type TableGeometry } from '@sinuca/core';
 import type { Materials } from './materials';
+import { HEIGHTS } from './table/layout';
 
 /** Comprimento do taco (58 pol). */
 export const CUE_LENGTH = 1473;
 const ELEVATION = 0.075;
 
-/** Elevação visual mínima que deixa o taco inteiro acima das outras bolas. */
+/** Envelope conservador da ponta ao cabo, incluindo a folga visual. */
+const cueRadius = (along: number, start: number) =>
+  6.6 + 8 * Math.max(0, Math.min(1, (along - start + 45) / (CUE_LENGTH - 30))) + 2;
+
+/** Interseção do eixo do taco com as faixas elevadas da mesa, incluindo sua espessura. */
+function clearsTable(
+  table: TableGeometry,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  start: number,
+  spin: Spin,
+  elevation: number,
+): boolean {
+  const { length: L, width: W, railWidth: rw } = table.spec;
+  const sideways = spin.x * BALL_RADIUS * 0.45;
+  const origin = [x - sideways * dy, y + sideways * dx];
+  const direction = [-dx * Math.cos(elevation), -dy * Math.cos(elevation)];
+  // A altura da madeira também cobre, conservadoramente, as borrachas mais baixas.
+  const bands = [
+    [-rw, 0, -rw, W + rw],
+    [L, L + rw, -rw, W + rw],
+    [-rw, L + rw, -rw, 0],
+    [-rw, L + rw, W, W + rw],
+  ];
+  for (const band of bands) {
+    let enter = start,
+      exit = start + CUE_LENGTH;
+    for (let axis = 0; axis < 2; axis++) {
+      const low = band[axis * 2]! - 16.6,
+        high = band[axis * 2 + 1]! + 16.6;
+      const o = origin[axis]!,
+        d = direction[axis]!;
+      if (Math.abs(d) < 1e-9) {
+        if (o < low || o > high) exit = -Infinity;
+      } else {
+        const a = (low - o) / d,
+          b = (high - o) / d;
+        enter = Math.max(enter, Math.min(a, b));
+        exit = Math.min(exit, Math.max(a, b));
+      }
+    }
+    if (enter > exit) continue;
+    const bottom =
+      BALL_RADIUS +
+      spin.y * BALL_RADIUS * 0.45 +
+      enter * Math.sin(elevation) -
+      cueRadius(enter, start);
+    if (bottom < HEIGHTS.railTop) return false;
+  }
+  return true;
+}
+
+/** Elevação visual mínima que deixa o taco acima das bolas e das bordas da mesa. */
 export function cueElevation(
   x: number,
   y: number,
@@ -14,11 +69,13 @@ export function cueElevation(
   pull: number,
   spin: Spin,
   balls: readonly Ball[],
+  table?: TableGeometry,
 ): number {
   const dx = Math.cos(angle),
     dy = Math.sin(angle);
   const start = BALL_RADIUS + 6 + pull;
   const clear = (elevation: number) => {
+    if (table && !clearsTable(table, x, y, dx, dy, start, spin, elevation)) return false;
     const cos = Math.cos(elevation),
       sin = Math.sin(elevation);
     for (const ball of balls) {
@@ -30,8 +87,7 @@ export function cueElevation(
       const along = Math.max(start, Math.min(start + CUE_LENGTH, bx * cos + by * sin));
       const distance = Math.hypot(bx - along * cos, by - along * sin, bz);
       // Limite conservador do raio da parte próxima ao contato (ponta → cabo).
-      const radius = 6.6 + 8 * Math.min(1, (along - start + 45) / (CUE_LENGTH - 30));
-      if (distance < BALL_RADIUS + radius + 2) return false;
+      if (distance < BALL_RADIUS + cueRadius(along, start)) return false;
     }
     return true;
   };
@@ -98,13 +154,14 @@ export class CueModel {
     spin: Spin,
     visible: boolean,
     balls: readonly Ball[] = [],
+    table?: TableGeometry,
   ): void {
     this.root.visible = visible;
     if (!visible) return;
     this.root.position.set(x, BALL_RADIUS, y);
     this.root.rotation.y = Math.PI - angle;
     // Só apresentação: elevar o taco não introduz massé/desvio na física casual.
-    this.pitch.rotation.z = cueElevation(x, y, angle, pull, spin, balls);
+    this.pitch.rotation.z = cueElevation(x, y, angle, pull, spin, balls, table);
     this.pitch.position.set(0, spin.y * BALL_RADIUS * 0.45, -spin.x * BALL_RADIUS * 0.45);
     this.body.position.x = BALL_RADIUS + 6 + pull;
   }

@@ -1,10 +1,4 @@
-import {
-  Color,
-  DoubleSide,
-  MeshBasicMaterial,
-  MeshPhysicalMaterial,
-  MeshStandardMaterial,
-} from 'three';
+import { Color, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
 import { createFeltTextures } from './textures/feltTexture';
 import { createWoodTextures, MAPLE, WALNUT } from './textures/woodTexture';
 
@@ -46,13 +40,18 @@ export function createMaterials(maxAnisotropy: number) {
       clearcoatRoughness: 0.18,
       envMapIntensity: 0.7,
     }),
-    leather: new MeshStandardMaterial({ color: '#170d07', roughness: 0.55, envMapIntensity: 0.3 }),
-    pocketLiner: new MeshBasicMaterial({
+    pocketOpening: new MeshBasicMaterial({
       vertexColors: true,
-      side: DoubleSide,
       toneMapped: false,
+      depthTest: false,
+      depthWrite: false,
     }),
-    pocketBottom: new MeshStandardMaterial({ color: '#090705', roughness: 1, envMapIntensity: 0 }),
+    pocketRim: new MeshBasicMaterial({
+      color: '#493027',
+      toneMapped: false,
+      depthTest: false,
+      depthWrite: false,
+    }),
     pearl: new MeshPhysicalMaterial({
       color: '#efe9db',
       roughness: 0.22,

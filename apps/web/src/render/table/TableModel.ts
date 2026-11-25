@@ -1,13 +1,9 @@
 import {
   CircleGeometry,
-  CylinderGeometry,
-  Color,
   ExtrudeGeometry,
-  Float32BufferAttribute,
   Group,
   Mesh,
   PlaneGeometry,
-  TorusGeometry,
   ShapeGeometry,
   type BufferGeometry,
   type Material,
@@ -15,17 +11,13 @@ import {
 } from 'three';
 import type { TableGeometry } from '@sinuca/core';
 import type { Materials } from '../materials';
-import { rectUnionCircles, roundedRect, shapeFrom } from '../shapes';
+import { roundedRect, shapeFrom } from '../shapes';
 import { cutPocketOpening } from './pocketContours';
-
-/** Alturas em mm, com o feltro em y = 0. */
-export const HEIGHTS = {
-  /** Topo da borracha: o bico fica a ~63% do diâmetro da bola, como nas mesas oficiais. */
-  cushionTop: 37,
-  railTop: 50,
-  railBottom: -60,
-  pocketDepth: 150,
-};
+import { HEIGHTS, pocketLayout } from './layout';
+import { buildPocketModel } from './PocketModel';
+import { createPocketProfile } from './pocketProfile';
+import { completeCornerCushionOutline } from './cushionOutline';
+export { HEIGHTS } from './layout';
 
 function extrude(
   shape: Shape,
@@ -58,6 +50,7 @@ function mesh(geometry: BufferGeometry, material: Material, cast = false, receiv
   const m = new Mesh(geometry, material);
   m.castShadow = cast;
   m.receiveShadow = receive;
+  m.renderOrder = -2;
   return m;
 }
 
@@ -67,23 +60,39 @@ export function buildTableModel(table: TableGeometry, mat: Materials): Group {
   group.name = 'table';
   const { length: L, width: W, railWidth: rw, cushionWidth: cw } = table.spec;
 
-  const feltOutline = table.pockets.reduce(
-    (outline, pocket) => cutPocketOpening(outline, pocket.center, pocket.radius),
-    table.playfield,
-  );
-  group.add(mesh(flat(new ShapeGeometry(shapeFrom(feltOutline)), 0), mat.felt));
+  // Leito contínuo sob as gargantas: os vazios antigos expunham triângulos da base preta.
+  const bedOutline = (margin: number) => [
+    { x: -margin, y: -margin },
+    { x: L + margin, y: -margin },
+    { x: L + margin, y: W + margin },
+    { x: -margin, y: W + margin },
+  ];
+  // Sobreposição oculta sob a madeira evita frestas de paralaxe entre os dois planos.
+  const felt = mesh(flat(new ShapeGeometry(shapeFrom(bedOutline(cw + 20))), 0), mat.felt);
+  felt.name = 'felt-bed';
+  group.add(felt);
 
   // Borrachas com feltro.
   for (const outline of table.cushionShapes) {
-    group.add(
-      mesh(extrude(shapeFrom(outline), 0, HEIGHTS.cushionTop, 2.5, 8), mat.cushion, true, true),
+    // Recorta também o corpo e o bisel: as pontas não podem invadir a abertura.
+    const cut = table.pockets.reduce(
+      (points, pocket) => cutPocketOpening(points, pocket.center, pocketLayout(pocket).cutRadius),
+      completeCornerCushionOutline(outline, table),
     );
+    const cushion = mesh(
+      extrude(shapeFrom(cut), 0, HEIGHTS.cushionTop, 2.5, 8),
+      mat.cushion,
+      true,
+      true,
+    );
+    cushion.name = 'cushion';
+    group.add(cushion);
   }
 
-  // Trilho de madeira com recortes das caçapas.
+  // Trilho de madeira; a abertura circular é composta depois da mesa.
   const outer = roundedRect(-rw, -rw, L + rw * 2, W + rw * 2, 70, 12);
-  const holes = table.pockets.map((p) => ({ x: p.center.x, y: p.center.y, r: p.radius + 2 }));
-  const inner = rectUnionCircles(-cw, -cw, L + cw, W + cw, holes, 5760);
+  // Uma abertura circular em plano comum, sem duplicar recortes em alturas diferentes.
+  const inner = bedOutline(cw);
   group.add(
     mesh(
       extrude(shapeFrom(outer, [inner]), HEIGHTS.railBottom, HEIGHTS.railTop, 7, 12),
@@ -93,42 +102,7 @@ export function buildTableModel(table: TableGeometry, mat: Materials): Group {
     ),
   );
 
-  // O tubo e o recorte usam o centro/raio da abertura usados pelo núcleo.
-  for (const p of table.pockets) {
-    const liner = new CylinderGeometry(
-      p.radius,
-      p.radius * 0.48,
-      HEIGHTS.pocketDepth,
-      128,
-      12,
-      true,
-    );
-    const positions = liner.getAttribute('position');
-    const colors: number[] = [];
-    const top = new Color('#493027'),
-      bottomColor = new Color('#080504');
-    for (let i = 0; i < positions.count; i++) {
-      const t = (positions.getY(i) + HEIGHTS.pocketDepth / 2) / HEIGHTS.pocketDepth;
-      const color = bottomColor.clone().lerp(top, t * t);
-      colors.push(color.r, color.g, color.b);
-    }
-    liner.setAttribute('color', new Float32BufferAttribute(colors, 3));
-    const tube = mesh(liner, mat.pocketLiner);
-    tube.position.set(p.center.x, -HEIGHTS.pocketDepth / 2 + 1, p.center.y);
-    group.add(tube);
-    const bottom = mesh(
-      flat(new CircleGeometry(p.radius * 0.48, 96), -HEIGHTS.pocketDepth + 2),
-      mat.pocketBottom,
-    );
-    bottom.position.set(p.center.x, 0, p.center.y);
-    group.add(bottom);
-    // Couro apenas no lado externo da boca: não forma um anel sobre o feltro.
-    const rim = mesh(new TorusGeometry(p.radius + 4, 5, 10, 96, Math.PI), mat.leather);
-    rim.rotation.x = -Math.PI / 2;
-    rim.rotation.z = -Math.atan2(p.axis.y, p.axis.x) - Math.PI / 2;
-    rim.position.set(p.center.x, HEIGHTS.railTop - 4, p.center.y);
-    group.add(rim);
-  }
+  for (const p of table.pockets) group.add(buildPocketModel(createPocketProfile(p, table), mat));
 
   // Diamantes (marcadores de mira) embutidos no trilho.
   const diamond = shapeFrom([

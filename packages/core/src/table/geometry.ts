@@ -105,13 +105,16 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
   ].map((shape) => shape.map(([x, y]) => ({ x: x!, y: y! })));
 
   const d = Math.SQRT1_2;
+  // Recuar os poços limita seu avanço sobre o feltro, sem mudar as bocas.
+  const cornerPocketOffset = 40;
+  const sidePocketOffset = 68;
   const pockets: Pocket[] = [
     {
       id: 0,
       kind: 'corner',
       throat: { x: -7, y: -7 },
       axis: { x: -d, y: -d },
-      center: { x: -30, y: -30 },
+      center: { x: -cornerPocketOffset, y: -cornerPocketOffset },
       radius: 58,
     },
     {
@@ -119,7 +122,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       kind: 'side',
       throat: { x: mid, y: -30 },
       axis: { x: 0, y: -1 },
-      center: { x: mid, y: -58 },
+      center: { x: mid, y: -sidePocketOffset },
       radius: 56,
     },
     {
@@ -127,7 +130,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       kind: 'corner',
       throat: { x: L + 7, y: -7 },
       axis: { x: d, y: -d },
-      center: { x: L + 30, y: -30 },
+      center: { x: L + cornerPocketOffset, y: -cornerPocketOffset },
       radius: 58,
     },
     {
@@ -135,7 +138,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       kind: 'corner',
       throat: { x: -7, y: W + 7 },
       axis: { x: -d, y: d },
-      center: { x: -30, y: W + 30 },
+      center: { x: -cornerPocketOffset, y: W + cornerPocketOffset },
       radius: 58,
     },
     {
@@ -143,7 +146,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       kind: 'side',
       throat: { x: mid, y: W + 30 },
       axis: { x: 0, y: 1 },
-      center: { x: mid, y: W + 58 },
+      center: { x: mid, y: W + sidePocketOffset },
       radius: 56,
     },
     {
@@ -151,7 +154,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       kind: 'corner',
       throat: { x: L + 7, y: W + 7 },
       axis: { x: d, y: d },
-      center: { x: L + 30, y: W + 30 },
+      center: { x: L + cornerPocketOffset, y: W + cornerPocketOffset },
       radius: 58,
     },
   ];

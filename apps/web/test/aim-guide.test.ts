@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALL_DIAMETER, BALL_RADIUS, createBall, predictShot } from '@sinuca/core';
-import { Mesh, MeshBasicMaterial } from 'three';
+import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { GameController } from '../src/game/GameController';
 import { AimGuide, MAX_POST_IMPACT_DISTANCE } from '../src/render/AimGuide';
 
@@ -18,6 +18,44 @@ function scene(gap: number) {
 }
 
 describe('mira curta com indicação apenas do primeiro impacto', () => {
+  it('o destaque da saída acompanha o feltro até os cantos e não cobre os buracos', () => {
+    const game = new GameController();
+    const guide = new AimGuide(game.table);
+    const area = guide.group.getObjectByName('break-placement-area') as Mesh;
+    guide.group.updateMatrixWorld(true);
+    const material = area.material as MeshBasicMaterial;
+    expect(material.depthTest).toBe(true);
+    expect(material.depthWrite).toBe(false);
+    const hitAt = (x: number, z: number) =>
+      new Raycaster(new Vector3(x, 100, z), new Vector3(0, -1, 0)).intersectObject(area);
+    for (const pocket of game.table.pockets.filter((p) => p.center.x < game.table.headStringX)) {
+      expect(hitAt(pocket.center.x, pocket.center.y)).toHaveLength(0);
+      for (const ratio of [0.25, 0.75, 0.99]) {
+        for (let i = 0; i < 16; i++) {
+          const angle = (i * Math.PI) / 8;
+          expect(
+            hitAt(
+              pocket.center.x + Math.cos(angle) * pocket.radius * ratio,
+              pocket.center.y + Math.sin(angle) * pocket.radius * ratio,
+            ),
+          ).toHaveLength(0);
+        }
+      }
+    }
+    // O retângulo antigo começava em x=0/y=0 e deixava estas faixas da garganta sem destaque.
+    expect(hitAt(-20, 30)).toHaveLength(1);
+    expect(hitAt(30, -20)).toHaveLength(1);
+    expect(hitAt(-20, game.table.spec.width - 30)).toHaveLength(1);
+    const outsideCorner = -game.table.spec.railWidth + 1;
+    expect(hitAt(outsideCorner, outsideCorner)).toHaveLength(0);
+    expect(hitAt(game.table.headStringX + 1, game.table.spec.width / 2)).toHaveLength(0);
+    guide.update(game, 0, true);
+    expect(area.visible).toBe(true);
+    game.match.ballInHandKitchenOnly = false;
+    guide.update(game, 0, true);
+    expect(area.visible).toBe(false);
+  });
+
   it('desenha linhas mais grossas com contorno preto discreto alinhado', () => {
     const { game, guide } = scene(300);
     game.balls[1]!.y += 30;

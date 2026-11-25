@@ -139,6 +139,7 @@ export class SceneRenderer {
       g.spin,
       g.canAct && cue.active && !this.draggingCue,
       g.balls,
+      g.table,
     );
     this.guide.update(g, time, this.draggingCue);
     this.renderer.render(this.scene, this.camera);

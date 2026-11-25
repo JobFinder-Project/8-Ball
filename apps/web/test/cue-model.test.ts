@@ -1,6 +1,70 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_DIAMETER, BALL_RADIUS, createBall } from '@sinuca/core';
-import { CUE_LENGTH, cueElevation } from '../src/render/CueModel';
+import {
+  BALL_DIAMETER,
+  BALL_RADIUS,
+  createBall,
+  createTableGeometry,
+  TABLE_9FT,
+} from '@sinuca/core';
+import { Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { CUE_LENGTH, CueModel, cueElevation } from '../src/render/CueModel';
+import type { Materials } from '../src/render/materials';
+import { HEIGHTS } from '../src/render/table/layout';
+
+describe('taco acima da madeira e das tabelas', () => {
+  const table = createTableGeometry(TABLE_9FT);
+  const mat = new MeshBasicMaterial();
+  const materials = Object.fromEntries(
+    ['tip', 'ferrule', 'shaft', 'ring', 'butt', 'wrap', 'bumper'].map((key) => [key, mat]),
+  ) as unknown as Materials;
+
+  it('mantém a inclinação habitual quando o taco já passa acima da madeira', () => {
+    expect(cueElevation(1270, 635, 0, 0, { x: 0, y: 0 }, [], table)).toBe(0.075);
+  });
+
+  it.each([
+    [60, 80, 0.25],
+    [60, 1190, -0.25],
+    [2480, 80, Math.PI - 0.25],
+    [2480, 1190, Math.PI + 0.25],
+    [BALL_RADIUS, 635, 0],
+    [1270, BALL_RADIUS, Math.PI / 2],
+    [2540 - BALL_RADIUS, 635, Math.PI],
+    [1270, 1270 - BALL_RADIUS, -Math.PI / 2],
+  ])('a malha inteira fica acima da borda junto de (%s, %s), direção %s', (x, y, angle) => {
+    const cue = new CueModel(materials);
+    const original = JSON.stringify(table);
+    const position = new Vector3();
+    for (const spin of [
+      { x: 0, y: 0 },
+      { x: 0, y: -1 },
+      { x: 0, y: 1 },
+      { x: -1, y: 0 },
+      { x: 1, y: 0 },
+    ]) {
+      for (const pull of [0, 120, 240]) {
+        cue.update(x, y, angle, pull, spin, true, [], table);
+        cue.root.updateMatrixWorld(true);
+        let lowest = Infinity;
+        cue.root.traverse((object) => {
+          if (!(object instanceof Mesh)) return;
+          const vertices = object.geometry.getAttribute('position');
+          for (let i = 0; i < vertices.count; i++) {
+            position.fromBufferAttribute(vertices, i).applyMatrix4(object.matrixWorld);
+            const insideOuter =
+              position.x >= -170 && position.x <= 2710 && position.z >= -170 && position.z <= 1440;
+            const outsideFelt =
+              position.x <= 0 || position.x >= 2540 || position.z <= 0 || position.z >= 1270;
+            if (insideOuter && outsideFelt) lowest = Math.min(lowest, position.y);
+          }
+        });
+        // Se o taco não chega à borda (recuado/quase vertical), não há interseção a verificar.
+        expect(lowest).toBeGreaterThanOrEqual(HEIGHTS.railTop + 0.1);
+      }
+    }
+    expect(JSON.stringify(table)).toBe(original);
+  });
+});
 
 describe('taco acima das bolas próximas', () => {
   it('mantém a inclinação habitual com espaço livre e ignora bolas encaçapadas', () => {
