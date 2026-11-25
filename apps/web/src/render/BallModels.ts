@@ -49,6 +49,8 @@ export class BallModels {
       const k = f.t;
       const ease = k * k;
       m.visible = true;
+      m.quaternion.copy(orientationToQuaternion(f.ball.orientation, this.q));
+      m.rotateZ(k * 1.2);
       m.position.set(
         f.from.x + (f.pocket.center.x - f.from.x) * Math.min(1, k * 1.6),
         BALL_RADIUS - ease * 160,

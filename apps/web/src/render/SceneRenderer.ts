@@ -1,6 +1,5 @@
 import {
   ACESFilmicToneMapping,
-  Color,
   Group,
   HemisphereLight,
   PCFSoftShadowMap,
@@ -23,7 +22,6 @@ import { BallModels } from './BallModels';
 import { CueModel } from './CueModel';
 import { createMaterials } from './materials';
 import { buildTableModel } from './table/TableModel';
-
 import { HEIGHTS } from './table/layout';
 
 export interface TableScreenBounds {
@@ -51,13 +49,18 @@ export class SceneRenderer {
   private readonly raycaster = new Raycaster();
   private readonly pickPlane = new Plane(new Vector3(0, 1, 0), -BALL_RADIUS);
   private portrait = false;
+  private leftPadding = 0;
   draggingCue = false;
 
   constructor(
     container: HTMLElement,
     private readonly game: GameController,
   ) {
-    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new WebGLRenderer({
+      alpha: true,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -68,7 +71,8 @@ export class SceneRenderer {
     this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = new Color('#070d0b');
+    // O espaço fora da madeira é transparente: a calha DOM pode ficar atrás do taco.
+    this.renderer.setClearColor(0x070d0b, 0);
     const pmrem = new PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(this.renderer), 0.04).texture;
     pmrem.dispose();
@@ -102,10 +106,13 @@ export class SceneRenderer {
     }
   }
 
-  resize(width: number, height: number): void {
-    this.renderer.setSize(width, height, false);
-    this.renderer.domElement.style.width = `${width}px`;
+  resize(width: number, height: number, leftPadding = 0): void {
+    this.leftPadding = leftPadding;
+    this.renderer.setSize(width + leftPadding, height, false);
+    this.renderer.domElement.style.width = `${width + leftPadding}px`;
     this.renderer.domElement.style.height = `${height}px`;
+    this.renderer.domElement.style.position = 'relative';
+    this.renderer.domElement.style.left = `${-leftPadding}px`;
     this.portrait = height > width * 1.05;
     const aspect = width / Math.max(1, height);
     this.camera.aspect = aspect;
@@ -120,6 +127,10 @@ export class SceneRenderer {
     this.camera.lookAt(0, 0, 0);
     this.camera.near = h * 0.3;
     this.camera.far = h + 600;
+    // Amplia só o recorte do canvas no espaço livre: posição e escala da mesa não mudam.
+    if (leftPadding > 0)
+      this.camera.setViewOffset(width, height, -leftPadding, 0, width + leftPadding, height);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
@@ -136,8 +147,8 @@ export class SceneRenderer {
     const xs = points.map((p) => ((p.x + 1) * size.x) / 2);
     const ys = points.map((p) => ((1 - p.y) * size.y) / 2);
     return {
-      left: Math.min(...xs),
-      right: Math.max(...xs),
+      left: Math.min(...xs) - this.leftPadding,
+      right: Math.max(...xs) - this.leftPadding,
       top: Math.min(...ys),
       bottom: Math.max(...ys),
     };

@@ -37,7 +37,12 @@ export function TableView({
       const hostRect = el.getBoundingClientRect(),
         stageRect = stage.getBoundingClientRect();
       const controls = stage.querySelector('.controls-left')?.getBoundingClientRect();
-      scene.resize(el.clientWidth, el.clientHeight);
+      const besideControls = controls && controls.top < hostRect.bottom - 1;
+      scene.resize(
+        el.clientWidth,
+        el.clientHeight,
+        besideControls ? Math.max(0, hostRect.left - controls.right) : 0,
+      );
       if (!placement.current) return;
       const bounds = scene.screenBounds();
       const offsetX = hostRect.left - stageRect.left,

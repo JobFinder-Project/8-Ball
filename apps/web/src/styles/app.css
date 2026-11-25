@@ -261,14 +261,17 @@ button:hover {
   min-width: 0;
   min-height: 0;
   border-radius: 0.375rem;
-  overflow: hidden;
+  background: #070d0b;
+  overflow: visible;
 }
 .table-host {
+  z-index: 2;
   position: absolute;
   inset: 0;
   cursor: crosshair;
 }
 .vignette {
+  z-index: 3;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -372,7 +375,7 @@ button:hover {
 /* ---------- coleta ---------- */
 .collection-tray {
   position: absolute;
-  z-index: 2;
+  z-index: 1;
   width: min(1.5rem, max(0px, calc(var(--tray-space) - 8px)));
   left: calc(var(--tray-edge) - 4px);
   transform: translate(-100%, -50%);
@@ -406,6 +409,7 @@ button:hover {
 
 /* ---------- avisos ---------- */
 .prompt {
+  z-index: 4;
   position: absolute;
   left: 50%;
   top: 0.5rem;
@@ -424,6 +428,7 @@ button:hover {
   text-overflow: ellipsis;
 }
 .toast {
+  z-index: 4;
   position: absolute;
   left: 50%;
   top: 50%;
