@@ -281,7 +281,12 @@ export class SoundEngine implements GameAudio {
   }
   pocket(): void {
     this.queue('pocket', 0.85);
-    this.queue('return', 0.65, 0.2);
+  }
+  drop(): void {
+    this.queue('return', 0.65);
+  }
+  collection(hasNeighbour: boolean): void {
+    this.queue(hasNeighbour ? 'ball' : 'return', hasNeighbour ? 0.15 : 0.25);
   }
 
   reset(): void {

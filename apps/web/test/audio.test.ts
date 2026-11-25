@@ -144,15 +144,15 @@ describe('áudio de sinuca', () => {
     }
     engine.pocket();
     await Promise.resolve();
-    expect(ctx.sources).toHaveLength(26);
+    expect(ctx.sources).toHaveLength(25);
     expect(ctx.sources[0]!.stop).toHaveBeenCalledOnce();
     expect(ctx.sources[24]!.start).toHaveBeenCalledWith(0);
-    expect(ctx.sources[25]!.start).toHaveBeenCalledWith(0.2);
   });
 
-  it('silencia vozes atuais e o retorno agendado, sem reproduzir som antigo ao reativar', async () => {
+  it('silencia entrada e queda, sem reproduzir som antigo ao reativar', async () => {
     const ctx = await ready();
     engine.pocket();
+    engine.drop();
     await Promise.resolve();
     engine.muted = true;
     expect(ctx.sources.every((source) => source.stop.mock.calls.length === 1)).toBe(true);
@@ -235,17 +235,37 @@ describe('áudio de sinuca', () => {
     expect(ctx.gains[1]!.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 0.058);
   });
 
-  it('reinicia com fade na voz atual e cancela o retorno futuro antes de ele tocar', async () => {
+  it('reinicia com fade nas vozes de entrada e queda', async () => {
     const ctx = await ready();
     engine.pocket();
+    engine.drop();
     await Promise.resolve();
     ctx.currentTime = 0.05;
     engine.reset();
     expect(ctx.sources[0]!.stop).toHaveBeenCalledWith(0.058);
-    expect(ctx.sources[1]!.stop).toHaveBeenCalledWith(0.05);
+    expect(ctx.sources[1]!.stop).toHaveBeenCalledWith(0.058);
     engine.ball(3200);
     await Promise.resolve();
     expect(ctx.sources).toHaveLength(3);
+  });
+
+  it('não antecipa a queda nem o contato na calha ao entrar na caçapa', async () => {
+    const ctx = await ready();
+    engine.pocket();
+    await Promise.resolve();
+    expect(ctx.sources).toHaveLength(1);
+    ctx.currentTime = 0.3;
+    engine.drop();
+    await Promise.resolve();
+    expect(ctx.sources[1]!.start).toHaveBeenCalledWith(0.3);
+    ctx.currentTime = 1.2;
+    engine.collection(true);
+    await Promise.resolve();
+    const contact = ctx.sources[2]!;
+    expect(contact.start).toHaveBeenCalledWith(1.2);
+    expect(SOUND_BANK.ball.map((url) => urls.indexOf(url) + 1)).toContain(contact.buffer!.id);
+    expect(contact.playbackRate.value).toBe(1);
+    expect(contact.stop).not.toHaveBeenCalled();
   });
 
   it('não perde amostras quando o contexto é recriado durante a decodificação', async () => {

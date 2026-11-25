@@ -21,9 +21,9 @@ const IVORY = '#f5f0e2';
  * Textura equirretangular da bola (2:1). A faixa das listradas fica no equador
  * do eixo vertical local e os círculos com número em ±X local (u = 0 e u = 0,5).
  */
-export function createBallTexture(id: number, maxAnisotropy: number): CanvasTexture {
-  const W = 1024;
-  const H = 512;
+export function createBallTexture(id: number, maxAnisotropy: number, width = 1024): CanvasTexture {
+  const W = width;
+  const H = W / 2;
   const [canvas, ctx] = createCanvas(W, H);
   const stripe = id > 8;
   const color = ballColor(id);

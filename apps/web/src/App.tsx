@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { SoundEngine } from './audio/SoundEngine';
 import { GameController } from './game/GameController';
 import { useGameView } from './game/useGameView';
@@ -9,14 +9,16 @@ import { GameOverDialog } from './ui/GameOverDialog';
 import { Hud } from './ui/Hud';
 import { PowerBar } from './ui/PowerBar';
 import { SpinControl } from './ui/SpinControl';
-import { TableView } from './ui/TableView';
+import { TableView, type TablePlacement } from './ui/TableView';
 import { Toast } from './ui/Toast';
+import { CollectionTray } from './ui/CollectionTray';
 
 export function App() {
   const sound = useMemo(() => new SoundEngine(), []);
   const game = useMemo(() => new GameController(sound), [sound]);
   const view = useGameView(game);
   const portrait = useIsPortrait();
+  const [tablePlacement, setTablePlacement] = useState<TablePlacement | null>(null);
 
   useEffect(() => {
     void sound.preload();
@@ -51,7 +53,11 @@ export function App() {
           <FineAim game={game} vertical={!portrait} />
         </div>
         <div className="table-area">
-          <TableView game={game} onInteract={() => sound.unlock()} />
+          <TableView
+            game={game}
+            onInteract={() => sound.unlock()}
+            onPlacement={setTablePlacement}
+          />
           <div className="vignette" aria-hidden />
           {view.prompt && <div className="prompt">{view.prompt}</div>}
           <Toast toast={view.toast} />
@@ -60,6 +66,9 @@ export function App() {
           <span className="label">Força</span>
           <PowerBar game={game} power={view.power} vertical={!portrait} />
         </div>
+        {tablePlacement && (
+          <CollectionTray game={game} collected={view.collected} placement={tablePlacement} />
+        )}
       </main>
       <GameOverDialog winner={view.winner} onAgain={newGame} />
     </div>

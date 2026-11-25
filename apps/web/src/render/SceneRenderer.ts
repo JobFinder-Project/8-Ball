@@ -24,6 +24,15 @@ import { CueModel } from './CueModel';
 import { createMaterials } from './materials';
 import { buildTableModel } from './table/TableModel';
 
+import { HEIGHTS } from './table/layout';
+
+export interface TableScreenBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 const FOV = 30;
 const LAMP_HEIGHT = 1150;
 
@@ -112,6 +121,26 @@ export class SceneRenderer {
     this.camera.near = h * 0.3;
     this.camera.far = h + 600;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Limites projetados da madeira, sem mudar a câmera para acomodar a calha. */
+  screenBounds(): TableScreenBounds {
+    const { length: L, width: W, railWidth: rw } = this.game.table.spec;
+    const size = this.renderer.getSize(new Vector2());
+    this.camera.updateMatrixWorld();
+    const points = [-1, 1].flatMap((sx) =>
+      [-1, 1].map((sz) =>
+        new Vector3(sx * (L / 2 + rw), HEIGHTS.railTop, sz * (W / 2 + rw)).project(this.camera),
+      ),
+    );
+    const xs = points.map((p) => ((p.x + 1) * size.x) / 2);
+    const ys = points.map((p) => ((1 - p.y) * size.y) / 2);
+    return {
+      left: Math.min(...xs),
+      right: Math.max(...xs),
+      top: Math.min(...ys),
+      bottom: Math.max(...ys),
+    };
   }
 
   /** Converte um ponto da tela para coordenadas da mesa (mm), na altura do centro das bolas. */

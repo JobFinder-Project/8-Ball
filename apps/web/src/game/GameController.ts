@@ -34,6 +34,7 @@ import {
   type Vec2,
 } from '@sinuca/core';
 import { describeOutcome, gameOverText, PLAYER_NAMES, type ToastTone } from './messages';
+import { PocketCollection, POCKET_FALL_DURATION, POCKET_DROP_PROGRESS } from './PocketCollection';
 
 export type Phase = 'aiming' | 'rolling' | 'over';
 
@@ -42,6 +43,8 @@ export interface GameAudio {
   ball(speed: number): void;
   cushion(speed: number): void;
   pocket(): void;
+  drop?(): void;
+  collection?(hasNeighbour: boolean): void;
 }
 
 export interface FallingBall {
@@ -75,9 +78,8 @@ export interface GameView {
   prompt: string | null;
   toast: Toast | null;
   winner: { player: PlayerIndex; text: string } | null;
+  collected: readonly { sequence: number; ballId: number; pocketId: number }[];
 }
-
-const FALL_DURATION = 0.45;
 
 /**
  * Orquestra uma partida local: liga a simulação do núcleo, as regras, o relógio da tacada,
@@ -94,6 +96,7 @@ export class GameController {
   clock = SHOT_CLOCK_SECONDS;
   paused = false;
   falling: FallingBall[] = [];
+  readonly collection = new PocketCollection();
 
   private sim!: Simulation;
   private recorder: ShotRecorder | null = null;
@@ -117,6 +120,7 @@ export class GameController {
     onPocket: (ball, pocket) => {
       this.recorder?.onPocket(ball, pocket);
       this.falling.push({ ball, pocket, from: { x: ball.x, y: ball.y }, t: 0 });
+      this.collection.capture(ball.id, pocket.id);
       this.audio?.pocket();
       this.emit();
     },
@@ -141,6 +145,7 @@ export class GameController {
     this.match = createMatch(starter);
     this.phase = 'aiming';
     this.falling = [];
+    this.collection.reset();
     this.recorder = null;
     this.accumulator = 0;
     this.power = 0;
@@ -183,6 +188,11 @@ export class GameController {
       toast: this.toast,
       winner:
         m.winner !== null && this.winnerText ? { player: m.winner, text: this.winnerText } : null,
+      collected: this.collection.balls.map(({ sequence, ballId, pocketId }) => ({
+        sequence,
+        ballId,
+        pocketId,
+      })),
     };
   }
 
@@ -320,6 +330,7 @@ export class GameController {
 
   // ---------- laço ----------
   tick(dt: number): void {
+    if (!Number.isFinite(dt) || dt <= 0) return;
     if (this.phase === 'rolling') {
       this.accumulator = advance(this.sim, this.accumulator + dt, this.events);
       if (!isMoving(this.balls) && this.falling.length === 0) this.finishShot();
@@ -332,8 +343,16 @@ export class GameController {
       }
     }
     if (this.falling.length) {
-      for (const f of this.falling) f.t = Math.min(1, f.t + dt / FALL_DURATION);
+      for (const f of this.falling) {
+        const before = f.t;
+        f.t = Math.min(1, f.t + dt / POCKET_FALL_DURATION);
+        if (before < POCKET_DROP_PROGRESS && f.t >= POCKET_DROP_PROGRESS) this.audio?.drop?.();
+      }
       this.falling = this.falling.filter((f) => f.t < 1);
+    }
+    for (const arrival of this.collection.tick(dt)) {
+      const slot = this.collection.balls.indexOf(arrival);
+      this.audio?.collection?.(slot > 0);
     }
   }
 
@@ -351,6 +370,7 @@ export class GameController {
 
   private applyOutcome(state: MatchState, outcome: ShotOutcome): void {
     if (outcome.respotEight) {
+      this.collection.returnBall(EIGHT_BALL);
       const eight = this.balls[EIGHT_BALL]!;
       placeBall(eight, this.balls, this.table, this.table.footSpot, {
         minX: this.table.footSpot.x,
@@ -358,6 +378,7 @@ export class GameController {
       });
     }
     if (outcome.returnCueBall && !outcome.gameOver) {
+      this.collection.returnBall(CUE_BALL);
       placeBall(
         this.cueBall,
         this.balls,

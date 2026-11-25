@@ -1,19 +1,58 @@
 import { useEffect, useRef } from 'react';
 import type { GameController } from '../game/GameController';
 import { TablePointer } from '../input/TablePointer';
-import { SceneRenderer } from '../render/SceneRenderer';
+import { SceneRenderer, type TableScreenBounds } from '../render/SceneRenderer';
+
+export interface TablePlacement extends TableScreenBounds {
+  /** Espaço livre entre os controles à esquerda e a madeira, em pixels. */
+  leftSpace: number;
+}
 
 /** Monta a cena 3D e roda o laço do jogo (simulação + desenho) a cada quadro. */
-export function TableView({ game, onInteract }: { game: GameController; onInteract(): void }) {
+export function TableView({
+  game,
+  onInteract,
+  onPlacement,
+}: {
+  game: GameController;
+  onInteract(): void;
+  onPlacement?(placement: TablePlacement): void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const interact = useRef(onInteract);
   interact.current = onInteract;
+  const placement = useRef(onPlacement);
+  placement.current = onPlacement;
 
   useEffect(() => {
     const el = host.current!;
     const scene = new SceneRenderer(el, game);
     const pointer = new TablePointer(game, scene, () => interact.current());
-    const fit = () => scene.resize(el.clientWidth, el.clientHeight);
+    const fit = () => {
+      const stage = el.closest('.stage') as HTMLElement;
+      if (!stage) {
+        scene.resize(el.clientWidth, el.clientHeight);
+        return;
+      }
+      const hostRect = el.getBoundingClientRect(),
+        stageRect = stage.getBoundingClientRect();
+      const controls = stage.querySelector('.controls-left')?.getBoundingClientRect();
+      scene.resize(el.clientWidth, el.clientHeight);
+      if (!placement.current) return;
+      const bounds = scene.screenBounds();
+      const offsetX = hostRect.left - stageRect.left,
+        offsetY = hostRect.top - stageRect.top;
+      placement.current?.({
+        left: bounds.left + offsetX,
+        right: bounds.right + offsetX,
+        top: bounds.top + offsetY,
+        bottom: bounds.bottom + offsetY,
+        leftSpace:
+          hostRect.left +
+          bounds.left -
+          (!controls || controls.top >= hostRect.bottom - 1 ? stageRect.left : controls.right),
+      });
+    };
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     fit();
