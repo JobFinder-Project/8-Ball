@@ -1,4 +1,5 @@
 import type { Vec2 } from '../math/vec2';
+import { CORNER_POCKET, sidePocketDimensions } from './pocketDimensions';
 import type { Pocket, Segment, TableGeometry, TableSpec } from './types';
 
 function segment(x1: number, y1: number, x2: number, y2: number): Segment {
@@ -17,8 +18,9 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
   const W = spec.width;
   const cj = spec.cornerJaw;
   const sm = spec.sideMouth;
-  const st = spec.sideThroat;
   const sd = spec.jawDepth;
+  const sidePocket = sidePocketDimensions(sd, spec.sideThroat);
+  const st = sidePocket.halfThroat;
   const cw = spec.cushionWidth;
   // Ponta do bico de canto: recua em direção à garganta, que é mais estreita que a boca.
   const ctx = cj - 60;
@@ -52,7 +54,10 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
     [-cty, ctx],
   ].map(([x, y]) => ({ x: x!, y: y! }));
 
-  const b = -cw; // linha onde a borracha encosta no trilho
+  // O corpo precisa continuar atrás dos bicos, mesmo com a faixa visível mais
+  // estreita. A madeira esconde esse apoio; levar o fundo à frente dos bicos
+  // inverte o polígono e faz o bisel produzir pontas e triângulos enormes.
+  const b = -Math.max(cw, sd + 6, cty + 6);
   const cushionShapes: Vec2[][] = [
     [
       [ctx, -cty],
@@ -106,8 +111,8 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
 
   const d = Math.SQRT1_2;
   // Recuar os poços limita seu avanço sobre o feltro, sem mudar as bocas.
-  const cornerPocketOffset = 40;
-  const sidePocketOffset = 68;
+  const cornerPocketOffset = CORNER_POCKET.offset;
+  const sidePocketOffset = sidePocket.offset;
   const pockets: Pocket[] = [
     {
       id: 0,
@@ -115,7 +120,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       throat: { x: -7, y: -7 },
       axis: { x: -d, y: -d },
       center: { x: -cornerPocketOffset, y: -cornerPocketOffset },
-      radius: 58,
+      radius: CORNER_POCKET.radius,
     },
     {
       id: 1,
@@ -123,7 +128,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       throat: { x: mid, y: -30 },
       axis: { x: 0, y: -1 },
       center: { x: mid, y: -sidePocketOffset },
-      radius: 56,
+      radius: sidePocket.radius,
     },
     {
       id: 2,
@@ -131,7 +136,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       throat: { x: L + 7, y: -7 },
       axis: { x: d, y: -d },
       center: { x: L + cornerPocketOffset, y: -cornerPocketOffset },
-      radius: 58,
+      radius: CORNER_POCKET.radius,
     },
     {
       id: 3,
@@ -139,7 +144,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       throat: { x: -7, y: W + 7 },
       axis: { x: -d, y: d },
       center: { x: -cornerPocketOffset, y: W + cornerPocketOffset },
-      radius: 58,
+      radius: CORNER_POCKET.radius,
     },
     {
       id: 4,
@@ -147,7 +152,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       throat: { x: mid, y: W + 30 },
       axis: { x: 0, y: 1 },
       center: { x: mid, y: W + sidePocketOffset },
-      radius: 56,
+      radius: sidePocket.radius,
     },
     {
       id: 5,
@@ -155,7 +160,7 @@ export function createTableGeometry(spec: TableSpec): TableGeometry {
       throat: { x: L + 7, y: W + 7 },
       axis: { x: d, y: d },
       center: { x: L + cornerPocketOffset, y: W + cornerPocketOffset },
-      radius: 58,
+      radius: CORNER_POCKET.radius,
     },
   ];
 

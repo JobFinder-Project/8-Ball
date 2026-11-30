@@ -33,13 +33,13 @@ export interface TableSpec {
   cornerJaw: number;
   /** Meia abertura da boca da caçapa do meio. */
   sideMouth: number;
-  /** Meia abertura da garganta da caçapa do meio. */
+  /** Meia abertura máxima da garganta central; limitada pelo poço na profundidade dos bicos. */
   sideThroat: number;
   /** Profundidade dos bicos das caçapas além da linha da tabela. */
   jawDepth: number;
   /** Largura da borracha da tabela (da área de jogo até o trilho de madeira). */
   cushionWidth: number;
-  /** Largura do trilho de madeira. */
+  /** Distância da linha da tabela à borda externa, incluindo borracha e madeira (mm). */
   railWidth: number;
 }
 

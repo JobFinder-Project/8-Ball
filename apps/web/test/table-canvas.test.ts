@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from 'three';
-import { createTableGeometry, TABLE_9FT, BALL_RADIUS } from '@sinuca/core';
+import {
+  createTableGeometry,
+  TABLE_7FT,
+  TABLE_9FT,
+  BALL_RADIUS,
+  type TableSpec,
+} from '@sinuca/core';
 import { SceneRenderer } from '../src/render/SceneRenderer';
 
 /** Exercita câmera e picking reais sem criar um contexto WebGL. */
-function scene(width: number, height: number, padding: number) {
-  const table = createTableGeometry(TABLE_9FT);
+function scene(width: number, height: number, padding: number, spec: TableSpec) {
+  const table = createTableGeometry(spec);
   const camera = new PerspectiveCamera(30, 1, 50, 8000);
   const size = new Vector2();
   const renderer = {
@@ -31,7 +37,7 @@ function scene(width: number, height: number, padding: number) {
   return { instance, camera, bounds, size, table };
 }
 
-describe('canvas transparente do taco sobre a calha', () => {
+describe.each([TABLE_7FT, TABLE_9FT])('canvas do taco sobre a calha (mesa $length)', (spec) => {
   it.each([
     [1360, 710, 16],
     [1633, 910, 19],
@@ -39,8 +45,8 @@ describe('canvas transparente do taco sobre a calha', () => {
   ] as const)(
     'ampliar somente a margem não muda o enquadramento (%s × %s, margem %s)',
     (width, height, padding) => {
-      const baseline = scene(width, height, 0),
-        expanded = scene(width, height, padding);
+      const baseline = scene(width, height, 0, spec),
+        expanded = scene(width, height, padding, spec);
       for (const key of ['left', 'right', 'top', 'bottom'] as const)
         expect(expanded.bounds[key]).toBeCloseTo(baseline.bounds[key], 8);
       for (const point of [
@@ -56,7 +62,7 @@ describe('canvas transparente do taco sobre a calha', () => {
     },
   );
   it('a seleção de pontos continua alinhada com a mesa após ampliar a margem', () => {
-    const { instance, camera, table, size } = scene(1633, 910, 19);
+    const { instance, camera, table, size } = scene(1633, 910, 19, spec);
     // Valores privados de picking criados normalmente no construtor WebGL.
     Object.assign(instance, {
       world: { position: new Vector3(-table.spec.length / 2, 0, -table.spec.width / 2) },

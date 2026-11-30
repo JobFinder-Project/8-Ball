@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTableGeometry, TABLE_7FT, TABLE_8FT, TABLE_9FT } from '@sinuca/core';
 import {
+  AlwaysDepth,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
@@ -8,7 +9,7 @@ import {
   RingGeometry,
   Vector3,
 } from 'three';
-import type { Materials } from '../src/render/materials';
+import { createPocketOpeningMaterial, type Materials } from '../src/render/materials';
 import { AimGuide } from '../src/render/AimGuide';
 import { GameController } from '../src/game/GameController';
 import { buildTableModel } from '../src/render/table/TableModel';
@@ -19,17 +20,12 @@ import { createPocketProfile, createPocketRim } from '../src/render/table/pocket
 const table = createTableGeometry(TABLE_9FT);
 // Os testes conferem malhas, sem criar texturas de canvas ou contexto WebGL.
 const materials = Object.fromEntries(
-  [
-    'felt',
-    'cushion',
-    'rail',
-    'pocketOpening',
-    'pocketRim',
-    'pearl',
-    'spot',
-    'slate',
-  ].map((key) => [key, new MeshBasicMaterial()]),
+  ['felt', 'cushion', 'rail', 'pocketOpening', 'pocketRim', 'pearl', 'spot', 'slate'].map((key) => [
+    key,
+    new MeshBasicMaterial(),
+  ]),
 ) as unknown as Materials;
+materials.pocketOpening = createPocketOpeningMaterial();
 
 type Point = { x: number; y: number };
 function triangleDistanceSq(point: Point, a: Point, b: Point, c: Point): number {
@@ -56,8 +52,8 @@ describe('acabamento e seleção das caçapas', () => {
       if (p.kind === 'side') {
         expect(p.center.x).toBe(table.spec.length / 2);
         const distance = Math.min(Math.abs(p.center.y), Math.abs(p.center.y - table.spec.width));
-        expect(distance - p.radius).toBeGreaterThanOrEqual(12);
-        expect(p.radius).toBe(56);
+        expect(distance - p.radius).toBeGreaterThan(0);
+        expect(p.radius / table.pockets[0]!.radius).toBeCloseTo(0.82, 8);
       } else {
         const corner = {
           x: p.axis.x < 0 ? 0 : table.spec.length,
@@ -79,6 +75,10 @@ describe('acabamento e seleção das caçapas', () => {
     expect(aperture.geometry.parameters.innerRadius).toBe(0);
     expect(aperture.geometry.parameters.outerRadius).toBe(p.radius);
     expect(aperture.renderOrder).toBe(-1);
+    const material = aperture.material as MeshBasicMaterial;
+    expect(material.depthTest).toBe(true);
+    expect(material.depthFunc).toBe(AlwaysDepth);
+    expect(material.depthWrite).toBe(true);
     const lip = group.getObjectByName('pocket-lip') as Mesh<RingGeometry>;
     expect(lip.position.toArray()).toEqual([p.center.x, 0, p.center.y]);
     expect(lip.geometry.parameters.thetaLength).toBeCloseTo(profile.arcSweep, 6);
@@ -182,19 +182,23 @@ describe('acabamento e seleção das caçapas', () => {
     },
   );
 
-  it('nenhum vértice dos bicos, incluindo o bisel, invade as aberturas', () => {
-    const model = buildTableModel(table, materials);
-    const cushions = model.children.filter((child) => child.name === 'cushion') as Mesh[];
-    expect(cushions).toHaveLength(6);
-    for (const cushion of cushions) {
-      const vertices = cushion.geometry.getAttribute('position');
-      for (let i = 0; i < vertices.count; i++)
-        for (const p of table.pockets)
-          expect(
-            Math.hypot(vertices.getX(i) - p.center.x, vertices.getZ(i) - p.center.y),
-          ).toBeGreaterThanOrEqual(p.radius - 0.01);
-    }
-  });
+  it.each([TABLE_7FT, TABLE_9FT])(
+    'nenhum vértice dos bicos invade as aberturas (mesa $length)',
+    (spec) => {
+      const table = createTableGeometry(spec);
+      const model = buildTableModel(table, materials);
+      const cushions = model.children.filter((child) => child.name === 'cushion') as Mesh[];
+      expect(cushions).toHaveLength(6);
+      for (const cushion of cushions) {
+        const vertices = cushion.geometry.getAttribute('position');
+        for (let i = 0; i < vertices.count; i++)
+          for (const p of table.pockets)
+            expect(
+              Math.hypot(vertices.getX(i) - p.center.x, vertices.getZ(i) - p.center.y),
+            ).toBeGreaterThanOrEqual(p.radius - 0.01);
+      }
+    },
+  );
 
   it.each([TABLE_7FT, TABLE_8FT, TABLE_9FT])(
     'as duas tabelas chegam à borda de cada canto, sem pontinhas faltando (mesa $length)',
@@ -207,11 +211,14 @@ describe('acabamento e seleção das caçapas', () => {
       for (const p of geometry.pockets.filter((p) => p.kind === 'corner')) {
         const sx = Math.sign(p.axis.x),
           sy = Math.sign(p.axis.y);
+        const inset = Math.min(Math.abs(p.center.x), Math.abs(p.center.x - spec.length));
+        const back = inset + geometry.cushionShapes[4]!.at(-1)!.x;
         // Os dois pequenos vãos ficavam entre a parte traseira de cada bico e a madeira.
+        // Os pontos acompanham o apoio real, inclusive quando ele fica sob a madeira.
         for (const [across, along] of [
-          [-18, 62],
-          [-22, 65],
-          [-18, 68],
+          [back + 6, 62],
+          [back + 2, 65],
+          [back + 6, 68],
         ]) {
           for (const swap of [false, true]) {
             const x = p.center.x - sx * (swap ? along! : across!);
@@ -227,37 +234,41 @@ describe('acabamento e seleção das caçapas', () => {
     },
   );
 
-  it('nenhuma face ou aresta das tabelas atravessa o interior da abertura', () => {
-    const model = buildTableModel(table, materials);
-    const cushions = model.children.filter((child) => child.name === 'cushion') as Mesh[];
-    const closest = table.pockets.map(() => Infinity);
-    for (const cushion of cushions) {
-      const positions = cushion.geometry.getAttribute('position');
-      const index = cushion.geometry.getIndex();
-      const count = index?.count ?? positions.count;
-      for (let i = 0; i < count; i += 3) {
-        const points = [0, 1, 2].map((offset) => {
-          const id = index ? index.getX(i + offset) : i + offset;
-          return { x: positions.getX(id), y: positions.getZ(id) };
-        });
-        for (const [id, p] of table.pockets.entries()) {
-          if (
-            Math.max(...points.map((v) => v.x)) < p.center.x - p.radius ||
-            Math.min(...points.map((v) => v.x)) > p.center.x + p.radius ||
-            Math.max(...points.map((v) => v.y)) < p.center.y - p.radius ||
-            Math.min(...points.map((v) => v.y)) > p.center.y + p.radius
-          )
-            continue;
-          closest[id] = Math.min(
-            closest[id]!,
-            triangleDistanceSq(p.center, points[0]!, points[1]!, points[2]!),
-          );
+  it.each([TABLE_7FT, TABLE_9FT])(
+    'nenhuma face ou aresta invade a abertura (mesa $length)',
+    (spec) => {
+      const table = createTableGeometry(spec);
+      const model = buildTableModel(table, materials);
+      const cushions = model.children.filter((child) => child.name === 'cushion') as Mesh[];
+      const closest = table.pockets.map(() => Infinity);
+      for (const cushion of cushions) {
+        const positions = cushion.geometry.getAttribute('position');
+        const index = cushion.geometry.getIndex();
+        const count = index?.count ?? positions.count;
+        for (let i = 0; i < count; i += 3) {
+          const points = [0, 1, 2].map((offset) => {
+            const id = index ? index.getX(i + offset) : i + offset;
+            return { x: positions.getX(id), y: positions.getZ(id) };
+          });
+          for (const [id, p] of table.pockets.entries()) {
+            if (
+              Math.max(...points.map((v) => v.x)) < p.center.x - p.radius ||
+              Math.min(...points.map((v) => v.x)) > p.center.x + p.radius ||
+              Math.max(...points.map((v) => v.y)) < p.center.y - p.radius ||
+              Math.min(...points.map((v) => v.y)) > p.center.y + p.radius
+            )
+              continue;
+            closest[id] = Math.min(
+              closest[id]!,
+              triangleDistanceSq(p.center, points[0]!, points[1]!, points[2]!),
+            );
+          }
         }
       }
-    }
-    for (const [id, p] of table.pockets.entries())
-      expect(closest[id]).toBeGreaterThanOrEqual((p.radius - 0.05) ** 2);
-  });
+      for (const [id, p] of table.pockets.entries())
+        expect(closest[id]).toBeGreaterThanOrEqual((p.radius - 0.05) ** 2);
+    },
+  );
 
   it('mantém a madeira visível nos quatro cantos, sem placa sobreposta', () => {
     const model = buildTableModel(table, materials);
@@ -275,6 +286,104 @@ describe('acabamento e seleção das caçapas', () => {
       }
     }
   });
+
+  it('a moldura de 54 + 76 mm mantém madeira atrás das seis caçapas e sob os diamantes', () => {
+    const geometry = createTableGeometry({ ...TABLE_7FT, cushionWidth: 54, railWidth: 130 });
+    const model = buildTableModel(geometry, materials);
+    model.updateMatrixWorld(true);
+    const wood = model.children.filter((child) => (child as Mesh).material === materials.rail);
+    const woodAt = (x: number, z: number) =>
+      new Raycaster(new Vector3(x, 100, z), new Vector3(0, -1, 0)).intersectObjects(wood)[0];
+    for (const p of geometry.pockets) {
+      for (const angle of [-Math.PI / 6, 0, Math.PI / 6]) {
+        const cos = Math.cos(angle),
+          sin = Math.sin(angle);
+        const distance = p.radius + 6;
+        const hit = woodAt(
+          p.center.x + (p.axis.x * cos - p.axis.y * sin) * distance,
+          p.center.y + (p.axis.x * sin + p.axis.y * cos) * distance,
+        );
+        expect(hit, `apoio traseiro da caçapa ${p.id}`).toBeDefined();
+        expect(hit!.point.y).toBeCloseTo(HEIGHTS.railTop, 5);
+      }
+    }
+    const diamonds = model.children.filter((child) => (child as Mesh).material === materials.pearl);
+    expect(diamonds).toHaveLength(18);
+    for (const diamond of diamonds) {
+      const hit = woodAt(diamond.position.x, diamond.position.z);
+      expect(hit).toBeDefined();
+      expect(hit!.point.y).toBeCloseTo(HEIGHTS.railTop, 5);
+    }
+  });
+
+  it.each([32, 40, 45, 54, 64])(
+    'a faixa de %s mm não se inverte nem projeta triângulos sobre o feltro',
+    (cushionWidth) => {
+      const geometry = createTableGeometry({
+        ...TABLE_7FT,
+        cushionWidth,
+        railWidth: cushionWidth + 70,
+      });
+      const reference = createTableGeometry({ ...TABLE_7FT, cushionWidth: 64 });
+      expect(geometry.cushions).toEqual(reference.cushions);
+      expect(geometry.pockets).toEqual(reference.pockets);
+      expect(geometry.playfield).toEqual(reference.playfield);
+      const cross = (a: Point, b: Point, p: Point) =>
+        (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+      for (const shape of geometry.cushionShapes) {
+        for (let i = 0; i < shape.length; i++) {
+          for (let j = i + 2; j < shape.length; j++) {
+            if (i === 0 && j === shape.length - 1) continue;
+            const a = shape[i]!,
+              b = shape[(i + 1) % shape.length]!;
+            const c = shape[j]!,
+              d = shape[(j + 1) % shape.length]!;
+            const crossing =
+              cross(a, b, c) * cross(a, b, d) < -1e-8 && cross(c, d, a) * cross(c, d, b) < -1e-8;
+            expect(crossing, `arestas ${i}/${j} não podem se cruzar`).toBe(false);
+          }
+        }
+      }
+      const model = buildTableModel(geometry, materials);
+      model.updateMatrixWorld(true);
+      const cushions = model.children.filter((child) => child.name === 'cushion') as Mesh[];
+      const { length, width } = geometry.spec;
+      const staysAtEdge = (x: number, z: number) => {
+        expect(Number.isFinite(x) && Number.isFinite(z)).toBe(true);
+        expect(x).toBeGreaterThan(-150);
+        expect(x).toBeLessThan(length + 150);
+        expect(z).toBeGreaterThan(-150);
+        expect(z).toBeLessThan(width + 150);
+        if (x > 0 && x < length && z > 0 && z < width)
+          expect(Math.min(x, length - x, z, width - z)).toBeLessThan(6);
+      };
+      for (const cushion of cushions) {
+        const positions = cushion.geometry.getAttribute('position');
+        const index = cushion.geometry.getIndex();
+        for (let i = 0; i < positions.count; i++) staysAtEdge(positions.getX(i), positions.getZ(i));
+        const count = index?.count ?? positions.count;
+        for (let i = 0; i < count; i += 3) {
+          const ids = [0, 1, 2].map((offset) => (index ? index.getX(i + offset) : i + offset));
+          staysAtEdge(
+            ids.reduce((sum, id) => sum + positions.getX(id), 0) / 3,
+            ids.reduce((sum, id) => sum + positions.getZ(id), 0) / 3,
+          );
+        }
+      }
+      for (const [x, z] of [
+        [length / 4, -cushionWidth / 2],
+        [(length * 3) / 4, width + cushionWidth / 2],
+        [-cushionWidth / 2, width / 2],
+        [length + cushionWidth / 2, width / 2],
+      ]) {
+        const hit = new Raycaster(new Vector3(x!, 100, z!), new Vector3(0, -1, 0)).intersectObjects(
+          cushions,
+        )[0];
+        expect(hit).toBeDefined();
+        expect(hit!.point.y).toBeCloseTo(HEIGHTS.cushionTop, 5);
+      }
+    },
+  );
 
   it('o feltro cobre as gargantas e continua sob a madeira, sem expor a base preta', () => {
     const model = buildTableModel(table, materials);
@@ -307,7 +416,7 @@ describe('acabamento e seleção das caçapas', () => {
       for (const p of game.table.pockets) {
         const layout = pocketLayout(p);
         const ring = guide.group.getObjectByName(`pocket-selection-${p.id}`) as Mesh<RingGeometry>;
-        const profile = createPocketProfile(p, table);
+        const profile = createPocketProfile(p, game.table);
         expect(ring.position.toArray()).toEqual([p.center.x, 0, p.center.y]);
         expect(ring.geometry.parameters.innerRadius).toBe(layout.selectionInnerRadius);
         expect(ring.geometry.parameters.outerRadius).toBe(layout.selectionOuterRadius);
@@ -316,9 +425,9 @@ describe('acabamento e seleção das caçapas', () => {
         expect((ring.material as MeshBasicMaterial).depthTest).toBe(false);
         const project = (x: number, y: number, z: number) =>
           new Vector3(
-            p.center.x + x - TABLE_9FT.length / 2,
+            p.center.x + x - game.table.spec.length / 2,
             y,
-            p.center.y + z - TABLE_9FT.width / 2,
+            p.center.y + z - game.table.spec.width / 2,
           ).project(camera);
         const positions = ring.geometry.getAttribute('position');
         for (let i = 0; i < positions.count; i++) {

@@ -20,7 +20,7 @@ import {
   resolveShotClockViolation,
   SHOT_CLOCK_SECONDS,
   ShotRecorder,
-  TABLE_9FT,
+  TABLE_7FT,
   type Ball,
   type Group,
   type MatchState,
@@ -86,7 +86,7 @@ export interface GameView {
  * a mira e os sons. Não sabe nada de renderização: o renderizador e a interface leem daqui.
  */
 export class GameController {
-  readonly table: TableGeometry = createTableGeometry(TABLE_9FT);
+  readonly table: TableGeometry = createTableGeometry(TABLE_7FT);
   balls: Ball[] = [];
   match: MatchState = createMatch(0);
   phase: Phase = 'aiming';

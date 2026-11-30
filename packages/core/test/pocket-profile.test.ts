@@ -1,8 +1,91 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_RADIUS, createSimulation, detectPocket, step } from '../src';
+import {
+  BALL_RADIUS,
+  createSimulation,
+  createTableGeometry,
+  detectPocket,
+  step,
+  TABLE_7FT,
+  TABLE_8FT,
+  TABLE_9FT,
+} from '../src';
 import { layout, table } from './helpers';
 
 describe('perfil das caçapas', () => {
+  it.each([TABLE_7FT, TABLE_8FT, TABLE_9FT])(
+    'separa o poço central da boca e preserva os quatro cantos (mesa $length)',
+    (spec) => {
+      const geometry = createTableGeometry(spec);
+      for (const p of geometry.pockets) {
+        const anchor = {
+          x: p.kind === 'side' ? spec.length / 2 : p.axis.x < 0 ? 0 : spec.length,
+          y: p.axis.y < 0 ? 0 : spec.width,
+        };
+        if (p.kind === 'corner') {
+          expect(p.radius).toBe(58);
+          expect(Math.abs(p.center.x - anchor.x)).toBe(40);
+          expect(Math.abs(p.center.y - anchor.y)).toBe(40);
+          expect(Math.abs(p.throat.x - anchor.x)).toBe(7);
+          expect(Math.abs(p.throat.y - anchor.y)).toBe(7);
+        } else {
+          expect(p.radius / 58).toBeCloseTo(0.82, 10);
+          const offset = Math.abs(p.center.y - anchor.y);
+          expect(offset + p.radius).toBeCloseTo(40 + 58, 10);
+          expect(offset - p.radius).toBeGreaterThan(0);
+          // Boca central mais larga que a dos cantos, conforme as cotas da planta.
+          expect((spec.sideMouth * 2) / (spec.cornerJaw * Math.SQRT2)).toBeCloseTo(13 / 11.55, 2);
+          const ends = geometry.cushionShapes.flatMap((shape) => [shape[0]!, shape[9]!]);
+          const jaws = ends.filter((v) => Math.hypot(v.x - p.center.x, v.y - p.center.y) < 60);
+          expect(jaws).toHaveLength(2);
+          for (const jaw of jaws)
+            expect(Math.hypot(jaw.x - p.center.x, jaw.y - p.center.y)).toBeCloseTo(p.radius, 9);
+          // Captura usa o novo poço, não o raio antigo de 56 mm.
+          const ball = layout({ 0: [p.center.x + p.radius + 1, p.center.y] })[0]!;
+          expect(detectPocket(ball, { ...geometry, pockets: [p] })).toBeNull();
+          ball.x = p.center.x + p.radius - 1;
+          expect(detectPocket(ball, geometry)?.id).toBe(p.id);
+        }
+      }
+    },
+  );
+
+  it('preserva ponto a ponto as curvas físicas dos oito bicos de canto aprovados', () => {
+    const geometry = createTableGeometry(TABLE_7FT);
+    for (const p of geometry.pockets.filter((p) => p.kind === 'corner')) {
+      const sx = -Math.sign(p.axis.x),
+        sy = -Math.sign(p.axis.y);
+      const origin = { x: sx > 0 ? 0 : TABLE_7FT.length, y: sy > 0 ? 0 : TABLE_7FT.width };
+      for (const [a, b] of [
+        [
+          { x: 28, y: -42 },
+          { x: 88, y: 0 },
+        ],
+        [
+          { x: 0, y: 88 },
+          { x: -42, y: 28 },
+        ],
+      ]) {
+        const middle = { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 };
+        const distance = Math.hypot(-40 - middle.x, -40 - middle.y);
+        const control = {
+          x: middle.x + (4 * (-40 - middle.x)) / distance,
+          y: middle.y + (4 * (-40 - middle.y)) / distance,
+        };
+        for (let i = 0; i <= 4; i++) {
+          const t = i / 4,
+            u = 1 - t;
+          const x = origin.x + sx * (u * u * a!.x + 2 * u * t * control.x + t * t * b!.x);
+          const y = origin.y + sy * (u * u * a!.y + 2 * u * t * control.y + t * t * b!.y);
+          expect(
+            geometry.cushions.some(
+              (s) => Math.hypot(s.x1 - x, s.y1 - y) < 1e-9 || Math.hypot(s.x2 - x, s.y2 - y) < 1e-9,
+            ),
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
   it('todas as faces visíveis dos bicos têm segmentos físicos coincidentes', () => {
     expect(table.cushionShapes).toHaveLength(6);
     for (const shape of table.cushionShapes) {

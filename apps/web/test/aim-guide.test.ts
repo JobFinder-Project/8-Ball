@@ -6,9 +6,11 @@ import { AimGuide, MAX_POST_IMPACT_DISTANCE } from '../src/render/AimGuide';
 
 function scene(gap: number) {
   const game = new GameController();
+  // Reserva espaço após o alvo também na mesa menor, sem reduzir a distância testada.
+  const x = Math.min(500, game.table.spec.length - gap - 2 * BALL_DIAMETER - 100);
   game.balls = [
-    createBall(0, 500, 600, () => 0.5),
-    createBall(1, 500 + BALL_DIAMETER + gap, 600, () => 0.5),
+    createBall(0, x, 600, () => 0.5),
+    createBall(1, x + BALL_DIAMETER + gap, 600, () => 0.5),
   ];
   game.match.ballInHand = false;
   game.aim = 0;

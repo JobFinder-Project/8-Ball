@@ -1,8 +1,27 @@
-import { Color, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
+import {
+  AlwaysDepth,
+  Color,
+  MeshBasicMaterial,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+} from 'three';
 import { createFeltTextures } from './textures/feltTexture';
 import { createWoodTextures, MAPLE, WALNUT } from './textures/woodTexture';
 
 export const FELT_COLOR = '#1c6a52';
+
+/** A abertura substitui também a profundidade da madeira dentro do círculo.
+ * Só pintar preto deixava a madeira invisível cortando a bola durante a queda.
+ */
+export function createPocketOpeningMaterial(): MeshBasicMaterial {
+  return new MeshBasicMaterial({
+    vertexColors: true,
+    toneMapped: false,
+    depthTest: true,
+    depthFunc: AlwaysDepth,
+    depthWrite: true,
+  });
+}
 
 export function createMaterials(maxAnisotropy: number) {
   const felt = createFeltTextures(maxAnisotropy);
@@ -40,12 +59,7 @@ export function createMaterials(maxAnisotropy: number) {
       clearcoatRoughness: 0.18,
       envMapIntensity: 0.7,
     }),
-    pocketOpening: new MeshBasicMaterial({
-      vertexColors: true,
-      toneMapped: false,
-      depthTest: false,
-      depthWrite: false,
-    }),
+    pocketOpening: createPocketOpeningMaterial(),
     pocketRim: new MeshBasicMaterial({
       color: '#493027',
       toneMapped: false,

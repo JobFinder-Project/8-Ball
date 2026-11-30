@@ -9,16 +9,19 @@ export function completeCornerCushionOutline(
   outline: readonly Vec2[],
   table: TableGeometry,
 ): Vec2[] {
-  const { length, width, cushionWidth: cw } = table.spec;
+  // A largura visível pode ser menor que o apoio oculto atrás dos bicos.
+  // Usa a aresta traseira real do corpo, não a largura da faixa verde.
+  const a = outline.at(-2),
+    b = outline.at(-1);
+  const backX = a && b && Math.abs(a.x - b.x) < 1e-5 ? a.x : null;
+  const backY = a && b && Math.abs(a.y - b.y) < 1e-5 ? a.y : null;
   const isJawEnd = (point: Vec2) =>
     table.cushions.filter(
       (s) => same(point, { x: s.x1, y: s.y1 }) || same(point, { x: s.x2, y: s.y2 }),
     ).length === 1;
   const seamAt = (back: Vec2, center: Vec2): Vec2 | null => {
-    if (Math.abs(back.x + cw) < 1e-5 || Math.abs(back.x - length - cw) < 1e-5)
-      return { x: back.x, y: center.y };
-    if (Math.abs(back.y + cw) < 1e-5 || Math.abs(back.y - width - cw) < 1e-5)
-      return { x: center.x, y: back.y };
+    if (backX !== null && Math.abs(back.x - backX) < 1e-5) return { x: back.x, y: center.y };
+    if (backY !== null && Math.abs(back.y - backY) < 1e-5) return { x: center.x, y: back.y };
     return null;
   };
   const result: Vec2[] = [];
