@@ -115,7 +115,13 @@ describe('calibração de puxada e seguimento', () => {
 });
 
 describe('transição analítica de deslizamento para rolamento', () => {
-  const p = { ...DEFAULT_PHYSICS, rollingFriction: 0, linearDamping: 0, sideSpinDecay: 0 };
+  const p = {
+    ...DEFAULT_PHYSICS,
+    rollingFriction: 0,
+    linearDamping: 0,
+    sideSpinDecay: 0,
+    sideSpinDamping: 0,
+  };
   it.each([-2000, 0, 2000, 5000])('converge sem ultrapassar o rolamento, u inicial %s', (u) => {
     const ball = layout({ 0: [500, 600] })[0]!;
     ball.vx = 2000;

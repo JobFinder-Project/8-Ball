@@ -45,7 +45,14 @@ export function applyClothFriction(ball: Ball, dt: number, p: PhysicsParams): vo
   }
 
   if (ball.side !== 0) {
-    const d = p.sideSpinDecay * dt;
+    // Dissipação contínua: ds/dt = -sign(s)·a - k·s. A parcela constante
+    // garante repouso em tempo finito; só uma exponencial nunca chegaria a zero.
+    // Integração exata do módulo até a parada, sem depender da duração do passo.
+    const k = p.sideSpinDamping;
+    const d =
+      k > 0
+        ? (Math.abs(ball.side) + p.sideSpinDecay / k) * -Math.expm1(-k * dt)
+        : p.sideSpinDecay * dt;
     ball.side = Math.abs(ball.side) <= d ? 0 : ball.side - Math.sign(ball.side) * d;
   }
 

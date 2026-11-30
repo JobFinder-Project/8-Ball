@@ -19,6 +19,7 @@ const passive = {
   rollingFriction: 0,
   linearDamping: 0,
   sideSpinDecay: 0,
+  sideSpinDamping: 0,
 };
 const isolated = { ...table, cushions: [], pockets: [] };
 

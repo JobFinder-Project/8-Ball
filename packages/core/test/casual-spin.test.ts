@@ -210,6 +210,9 @@ describe('efeito casual ativado somente no primeiro impacto', () => {
     const sim = createSimulation(table, [ball]);
     expect(isMoving([ball])).toBe(true);
     for (let i = 0; i < 50; i++) step(sim);
+    expect(ball.side).toBeGreaterThan(0);
+    const stopSteps = Math.ceil(100 / DEFAULT_PHYSICS.sideSpinDecay / 0.001) + 2;
+    for (let i = 0; i < stopSteps; i++) step(sim);
     expect(ball.side).toBe(0);
     expect(isMoving([ball])).toBe(false);
   });

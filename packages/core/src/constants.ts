@@ -16,8 +16,10 @@ export interface PhysicsParams {
   rollingFriction: number;
   /** Amortecimento proporcional à velocidade (1/s), representa perdas no feltro. */
   linearDamping: number;
-  /** Desaceleração do giro lateral (mm/s²). */
+  /** Desaceleração de R·ωz (mm/s²), independente da parada do centro. */
   sideSpinDecay: number;
+  /** Amortecimento casual do giro lateral (1/s), para não prolongar giros fortes. */
+  sideSpinDamping: number;
   /** Coeficiente de restituição bola-bola. */
   ballRestitution: number;
   /** Coeficiente de restituição bola-tabela. */
@@ -33,7 +35,14 @@ export const DEFAULT_PHYSICS: PhysicsParams = {
   slidingFriction: 0.2,
   rollingFriction: 0.014,
   linearDamping: 0.22,
-  sideSpinDecay: 2500,
+  // Calibração inicial do giro residual, não uma medição do nosso feltro.
+  // Referência: pooltool v0.6.0, u_sp=(4/9)·R em SI. Para R=0,028575 m,
+  // |dωz/dt|≈10,9 rad/s² e |d(R·ωz)/dt|≈311,5 mm/s².
+  // https://github.com/ekiefl/pooltool/blob/v0.6.0/pooltool/objects/ball/params.py
+  sideSpinDecay: 312,
+  // Ajuste de ritmo do jogo casual, separado da referência de atrito acima.
+  // Não é um coeficiente medido: acelera a dissipação dos giros mais fortes.
+  sideSpinDamping: 0.8,
   ballRestitution: 0.94,
   cushionRestitution: 0.76,
   cushionFriction: 0.2,
