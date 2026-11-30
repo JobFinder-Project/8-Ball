@@ -1,9 +1,13 @@
-import { ShaderMaterial, type Texture } from 'three';
+import { Color, ShaderMaterial, type Texture } from 'three';
 
 /** Acabamento de resina para a câmera de jogo: volume suave e reflexo de uma softbox. */
 export function createBallMaterial(map: Texture): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { ballMap: { value: map } },
+    uniforms: {
+      ballMap: { value: map },
+      pocketDarkness: { value: 0 },
+      pocketColor: { value: new Color('#080504') },
+    },
     // O acabamento já define sua exposição; as luzes da mesa não lavam as cores.
     toneMapped: false,
     vertexShader: /* glsl */ `
@@ -18,6 +22,8 @@ export function createBallMaterial(map: Texture): ShaderMaterial {
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D ballMap;
+      uniform float pocketDarkness;
+      uniform vec3 pocketColor;
       varying vec2 ballUv;
       varying vec3 ballNormal;
 
@@ -46,7 +52,9 @@ export function createBallMaterial(map: Texture): ShaderMaterial {
         float bounce = pow(max(dot(n, normalize(vec3(0.35, -0.8, 0.4))), 0.0), 12.0);
         color += vec3(0.01, 0.02, 0.015) * bounce;
 
-        gl_FragColor = vec4(color, 1.0);
+        // Só na queda: toda a superfície perde luz de forma contínua, sem
+        // apagar primeiro as bordas nem alterar o acabamento das bolas ativas.
+        gl_FragColor = vec4(mix(color, pocketColor, pocketDarkness), 1.0);
         #include <colorspace_fragment>
       }
     `,

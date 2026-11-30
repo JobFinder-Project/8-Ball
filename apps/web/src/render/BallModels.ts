@@ -4,11 +4,12 @@ import type { GameController } from '../game/GameController';
 import { BallOrientation } from './BallOrientation';
 import { createBallTexture } from './textures/ballTexture';
 import { createBallMaterial, createBallShadowMaterial } from './BallMaterial';
+import { pocketFallPose } from './PocketFall';
 
 /** Bolas 3D com acabamento de resina estilizado e sombras de contato no feltro. */
 export class BallModels {
   readonly group = new Group();
-  private readonly meshes: Mesh[] = [];
+  private readonly meshes: Mesh<SphereGeometry, ReturnType<typeof createBallMaterial>>[] = [];
   private readonly shadows: Mesh[] = [];
   private readonly q = new Quaternion();
   private readonly orientation = new BallOrientation();
@@ -34,6 +35,7 @@ export class BallModels {
     const alignRack = game.match.isBreak && game.phase === 'aiming';
     for (const ball of game.balls) {
       const m = this.meshes[ball.id]!;
+      m.material.uniforms.pocketDarkness!.value = 0;
       const shadow = this.shadows[ball.id]!;
       shadow.visible = ball.active;
       shadow.position.set(ball.x + 2, 0.4, ball.y + 3);
@@ -49,15 +51,13 @@ export class BallModels {
     for (const f of game.falling) {
       const m = this.meshes[f.ball.id]!;
       const k = f.t;
-      const ease = k * k;
+      const pose = pocketFallPose(f.from, f.pocket, k);
       m.visible = true;
       m.quaternion.copy(this.orientation.quaternion(f.ball, false, portrait, this.q));
       m.rotateZ(k * 1.2);
-      m.position.set(
-        f.from.x + (f.pocket.center.x - f.from.x) * Math.min(1, k * 1.6),
-        BALL_RADIUS - ease * 160,
-        f.from.y + (f.pocket.center.y - f.from.y) * Math.min(1, k * 1.6),
-      );
+      m.position.set(pose.x, pose.height, pose.z);
+      m.scale.setScalar(1);
+      m.material.uniforms.pocketDarkness!.value = pose.darkness;
     }
   }
 
