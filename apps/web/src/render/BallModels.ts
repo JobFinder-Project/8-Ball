@@ -1,7 +1,7 @@
 import { CircleGeometry, Group, Mesh, Quaternion, SphereGeometry } from 'three';
 import { BALL_RADIUS } from '@sinuca/core';
 import type { GameController } from '../game/GameController';
-import { orientationToQuaternion } from './coords';
+import { BallOrientation } from './BallOrientation';
 import { createBallTexture } from './textures/ballTexture';
 import { createBallMaterial, createBallShadowMaterial } from './BallMaterial';
 
@@ -11,6 +11,7 @@ export class BallModels {
   private readonly meshes: Mesh[] = [];
   private readonly shadows: Mesh[] = [];
   private readonly q = new Quaternion();
+  private readonly orientation = new BallOrientation();
 
   constructor(maxAnisotropy: number) {
     const geometry = new SphereGeometry(BALL_RADIUS, 64, 48);
@@ -29,7 +30,8 @@ export class BallModels {
     }
   }
 
-  update(game: GameController): void {
+  update(game: GameController, portrait = false): void {
+    const alignRack = game.match.isBreak && game.phase === 'aiming';
     for (const ball of game.balls) {
       const m = this.meshes[ball.id]!;
       const shadow = this.shadows[ball.id]!;
@@ -38,7 +40,7 @@ export class BallModels {
       if (ball.active) {
         m.visible = true;
         m.position.set(ball.x, BALL_RADIUS, ball.y);
-        m.quaternion.copy(orientationToQuaternion(ball.orientation, this.q));
+        m.quaternion.copy(this.orientation.quaternion(ball, alignRack, portrait, this.q));
         m.scale.setScalar(1);
       } else {
         m.visible = false;
@@ -49,7 +51,7 @@ export class BallModels {
       const k = f.t;
       const ease = k * k;
       m.visible = true;
-      m.quaternion.copy(orientationToQuaternion(f.ball.orientation, this.q));
+      m.quaternion.copy(this.orientation.quaternion(f.ball, false, portrait, this.q));
       m.rotateZ(k * 1.2);
       m.position.set(
         f.from.x + (f.pocket.center.x - f.from.x) * Math.min(1, k * 1.6),

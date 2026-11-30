@@ -169,7 +169,7 @@ export class SceneRenderer {
 
   render(time: number): void {
     const g = this.game;
-    this.balls.update(g);
+    this.balls.update(g, this.portrait);
     const cue = g.cueBall;
     this.cue.update(
       cue.x,

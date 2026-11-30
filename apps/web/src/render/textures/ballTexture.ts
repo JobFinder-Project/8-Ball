@@ -38,19 +38,37 @@ export function createBallTexture(id: number, maxAnisotropy: number, width = 102
   }
 
   if (id !== 0) {
-    const r = H * (22 / 180);
+    // A impressão precisa sobreviver à redução da bola para ~24 px na tela.
+    // Ampliar só a textura não aumenta os pixels disponíveis para o algarismo.
+    const r = H * (36 / 180);
     const drawBadge = (cx: number) => {
       ctx.fillStyle = IVORY;
       ctx.beginPath();
       ctx.ellipse(cx, H / 2, r, r, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#141414';
-      ctx.font = `700 ${Math.round(r * (id > 9 ? 1.05 : 1.25))}px "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif`;
+      // Fonte local para não gravar uma fonte provisória no canvas durante o carregamento.
+      const font = (size: number) => `900 ${size}px Arial, Helvetica, sans-serif`;
+      let size = Math.round(r * (id > 9 ? 1.53 : 1.66));
+      ctx.font = font(size);
+      const maxWidth = r * 1.48;
+      const width = ctx.measureText(String(id)).width;
+      const weight = 0.035;
+      if (width + size * weight > maxWidth) {
+        size = Math.floor((size * maxWidth) / (width + size * weight));
+        ctx.font = font(size);
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      // Reforço na mesma tinta: garante extra negrito mesmo quando a fonte local
+      // não oferece peso 900. O ajuste de largura também reserva espaço para ele.
+      ctx.strokeStyle = '#141414';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = size * weight;
+      ctx.strokeText(String(id), cx, H / 2 + r * 0.06);
       ctx.fillText(String(id), cx, H / 2 + r * 0.06);
       if (id === 6 || id === 9) {
-        ctx.fillRect(cx - r * 0.35, H / 2 + r * 0.62, r * 0.7, r * 0.09);
+        ctx.fillRect(cx - r * 0.32, H / 2 + r * 0.77, r * 0.64, r * 0.08);
       }
     };
     drawBadge(W / 2);
