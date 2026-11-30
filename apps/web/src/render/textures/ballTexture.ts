@@ -37,6 +37,26 @@ export function createBallTexture(id: number, maxAnisotropy: number, width = 102
     ctx.fillRect(0, H / 2 - half, W, half * 2);
   }
 
+  if (id === 0) {
+    // Marca impressa na esfera, não um indicador fixo sobre a bola. O pequeno
+    // afastamento do polo visível permite enxergar também o giro no próprio eixo:
+    // um ponto exatamente no eixo de rotação pareceria imóvel.
+    const latitude = 18;
+    const radius = H * (12 / 180);
+    ctx.fillStyle = '#d93227';
+    ctx.beginPath();
+    ctx.ellipse(
+      W / 2,
+      H / 2 + H * (latitude / 180),
+      radius / Math.cos((latitude * Math.PI) / 180),
+      radius,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+
   if (id !== 0) {
     // A impressão precisa sobreviver à redução da bola para ~24 px na tela.
     // Ampliar só a textura não aumenta os pixels disponíveis para o algarismo.

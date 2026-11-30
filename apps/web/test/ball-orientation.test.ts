@@ -1,11 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
-import { createRandom, rotateInPlace } from '@sinuca/core';
+import { BALL_RADIUS, createRandom, integrateOrientation, rotateInPlace } from '@sinuca/core';
 import { GameController } from '../src/game/GameController';
 import { BallOrientation } from '../src/render/BallOrientation';
 import { orientationToQuaternion } from '../src/render/coords';
 
 describe('números voltados para cima no rack', () => {
+  it.each([false, true])('o ponto da branca revela o giro vertical (retrato: %s)', (portrait) => {
+    const game = new GameController();
+    const cue = game.cueBall;
+    const presentation = new BallOrientation();
+    // A marca fica 18° fora do eixo: não parece imóvel no giro vertical puro.
+    const mark = new Vector3(Math.cos(Math.PI / 10), -Math.sin(Math.PI / 10), 0);
+    const initial = mark
+      .clone()
+      .applyQuaternion(presentation.quaternion(cue, true, portrait, new Quaternion()));
+    cue.side = BALL_RADIUS * Math.PI;
+    integrateOrientation(cue, 0.25);
+    const rotated = mark
+      .clone()
+      .applyQuaternion(presentation.quaternion(cue, false, portrait, new Quaternion()));
+    expect(rotated.y).toBeCloseTo(initial.y, 10);
+    expect(rotated.distanceTo(initial)).toBeGreaterThan(0.2);
+    expect(cue.vx).toBe(0);
+    expect(cue.vy).toBe(0);
+  });
+
   it.each([false, true])('alinha as 15 bolas sem mudar o núcleo (retrato: %s)', (portrait) => {
     const game = new GameController(undefined, createRandom(134));
     const before = structuredClone(game.balls);

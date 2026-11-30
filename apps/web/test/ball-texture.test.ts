@@ -90,12 +90,32 @@ describe('impressão legível das bolas', () => {
     texture.dispose();
   });
 
+  it.each([256, 1024])('imprime um ponto vermelho proporcional na branca, textura %s', (width) => {
+    const { ctx, numbers } = canvas();
+    createBallTexture(0, 1, width).dispose();
+    const height = width / 2;
+    const radius = height * (12 / 180);
+    expect(numbers).toEqual([]);
+    expect(ctx.strokeText).not.toHaveBeenCalled();
+    expect(ctx.fillStyle).toBe('#d93227');
+    expect(ctx.ellipse).toHaveBeenCalledOnce();
+    expect(ctx.ellipse).toHaveBeenCalledWith(
+      width / 2,
+      height / 2 + height * (18 / 180),
+      radius / Math.cos(Math.PI / 10),
+      radius,
+      0,
+      0,
+      Math.PI * 2,
+    );
+  });
+
   it('não desenha número na branca e mantém a distinção entre 6 e 9', () => {
     const blank = canvas();
     createBallTexture(0, 1).dispose();
     expect(blank.numbers).toHaveLength(0);
     expect(blank.ctx.strokeText).not.toHaveBeenCalled();
-    expect(blank.ctx.ellipse).not.toHaveBeenCalled();
+    expect(blank.ctx.ellipse).toHaveBeenCalledOnce();
     for (const id of [6, 9]) {
       const { ctx } = canvas();
       createBallTexture(id, 1).dispose();
