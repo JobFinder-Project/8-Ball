@@ -63,7 +63,7 @@ describe('C — contabilidade, relógio e fronteira', () => {
     expect(Object.values(wall.sums).reduce((a, b) => a + b, 0)).toBeCloseTo(wall.actualChange, 6);
     const old = previous.find((r) => r.kind === 'wall')!;
     const oldError =
-      Object.values(old.sums as Record<string, number>).reduce((a, b) => a + b, 0) -
+      Object.values(old.sums).reduce<number>((a, b) => a + (b ?? 0), 0) -
       old.actualChange;
     expect(oldError).toBeCloseTo(old.sums.cushion, 6);
     expect(old.sums.cushion).toBeLessThan(0);
