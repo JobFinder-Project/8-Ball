@@ -4,7 +4,7 @@ import { parseConfigFileTextToJson } from 'typescript';
 import { INACTIVITY_TIMEOUT_MS, MatchBackend } from '../src/backend';
 import { LOBBY_INSTANCE, publicOrigin, routeRequest, type EdgeEnv } from '../src/routing';
 
-const ORIGIN = 'https://play.barpool.workers.dev';
+const ORIGIN = 'https://ballpool.barpool.workers.dev';
 const request = (path = '/multiplayer', headers: Record<string, string> = {}) =>
   new Request(ORIGIN + path, {
     headers: { Upgrade: 'websocket', Origin: ORIGIN, ...headers },
@@ -97,11 +97,11 @@ describe('Cloudflare gateway', () => {
   });
 
   it.each([
-    'http://play.barpool.workers.dev',
+    'http://ballpool.barpool.workers.dev',
     ORIGIN + '/path',
     ORIGIN + '?token=x',
     ORIGIN + '#hash',
-    'https://user:password@play.barpool.workers.dev',
+    'https://user:password@ballpool.barpool.workers.dev',
     'not a URL',
   ])('rejeita configuração insegura %s', (value) => {
     expect(() => publicOrigin(value)).toThrow();
@@ -215,12 +215,26 @@ describe('ciclo do Container', () => {
 });
 
 describe('configuração versionada', () => {
+  it('mantém o instalador do Docker e do CI alinhado sem migrar Vite/Vitest do jogo', () => {
+    const root = (file: string) =>
+      readFileSync(new URL('../../../' + file, import.meta.url), 'utf8');
+    const manifest = JSON.parse(root('package.json'));
+    const lock = JSON.parse(root('package-lock.json'));
+    expect(manifest.packageManager).toBe('npm@10.9.2');
+    expect(root('.node-version').trim()).toBe('24');
+    expect(root('deploy/Dockerfile.multiplayer')).toContain('npx --yes npm@10.9.2 ci');
+    expect(root('.github/workflows/ci.yml')).toContain('node-version-file: .node-version');
+    expect(root('.github/workflows/ci.yml')).toContain('npm install --global npm@10.9.2');
+    expect(lock.packages['node_modules/vite'].version).toMatch(/^5\./);
+    expect(lock.packages['node_modules/vitest'].version).toMatch(/^2\./);
+  });
+
   it('configura um backend, roteado pelo singleton, e mantém frontend e socket na mesma origem', () => {
     const config = parseConfigFileTextToJson(
       'wrangler.jsonc',
       readFileSync(new URL('../../../wrangler.jsonc', import.meta.url), 'utf8'),
     ).config;
-    expect(config.name).toBe('play');
+    expect(config.name).toBe('ballpool');
     expect(config.vars.PUBLIC_ORIGIN).toBe(ORIGIN);
     expect(config.assets.directory).toBe('./apps/web/dist');
     expect(config.assets.run_worker_first).toEqual(['/multiplayer', '/healthz']);
