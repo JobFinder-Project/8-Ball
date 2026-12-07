@@ -2,13 +2,14 @@ import { useEffect, useRef } from 'react';
 import type { GameController } from '../game/GameController';
 import { TablePointer } from '../input/TablePointer';
 import { SceneRenderer, type TableScreenBounds } from '../render/SceneRenderer';
+import { OfflineClock } from '../game/OfflineClock';
 
 export interface TablePlacement extends TableScreenBounds {
   /** Espaço livre entre os controles à esquerda e a madeira, em pixels. */
   leftSpace: number;
 }
 
-/** Monta a cena 3D e roda o laço do jogo (simulação + desenho) a cada quadro. */
+/** Monta a cena; desenho, relógio offline e estado remoto têm ciclos independentes. */
 export function TableView({
   game,
   onInteract,
@@ -63,18 +64,23 @@ export function TableView({
     fit();
 
     let raf = 0;
+    const stopClock = game.networkMode ? () => {} : new OfflineClock(game).start();
     let last = performance.now();
     const frame = (t: number) => {
       const dt = Math.min(0.05, (t - last) / 1000);
       last = t;
-      game.tick(dt);
-      scene.render(t);
+      // Online tick interpolates official poses only; offline simulation has its own clock.
+      if (game.networkMode) game.tick(dt);
+      // Recovery takes priority over costly rendering on software/slow GPUs.
+      // Never keep adding wall-time debt faster than fixed physical steps can drain it.
+      if (!game.recovering) scene.render(t);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
 
     return () => {
       cancelAnimationFrame(raf);
+      stopClock();
       ro.disconnect();
       pointer.dispose();
       scene.dispose();
