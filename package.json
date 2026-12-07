@@ -2,6 +2,7 @@
   "name": "sinuca",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "npm@10.9.2",
   "type": "module",
   "description": "Jogo de sinuca 8 bolas com física realista em TypeScript",
   "workspaces": [
@@ -41,6 +42,6 @@
     "wrangler": "4.171.1"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }
