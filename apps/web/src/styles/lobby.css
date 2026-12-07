@@ -1,10 +1,30 @@
 .lobby {
   height: 100%;
+  height: 100dvh;
   overflow: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   padding: clamp(1.25rem, 4vh, 3rem) 1.25rem;
   background: radial-gradient(ellipse at 50% 20%, #173b2d88, transparent 70%);
+}
+.search-spinner {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0 auto 1.5rem;
+  border: 0.2rem solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: search-spin 1s linear infinite;
+}
+@keyframes search-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-spinner {
+    animation: none;
+  }
 }
 .lobby-content,
 .lobby-panel {

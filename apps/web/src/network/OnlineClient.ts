@@ -68,6 +68,7 @@ export class OnlineClient {
   private wantedQueue: TableId | null = null;
   private lastReceived = 0;
   private token: string | null = null;
+  private readyRoom: string | null = null;
   game: RemoteGameController | null = null;
   sessionId: string | null = null;
   serverOffset = 0;
@@ -269,6 +270,21 @@ export class OnlineClient {
       this.game.accept(message.snapshot, message.self, message.events, message.reset);
       this.game.setConnection(true);
       this.update({ queue: null, queuedAt: null, room: message.snapshot, self: message.self });
+      const state = message.snapshot;
+      if (
+        state.status === 'preparing' &&
+        !state.ready[message.self] &&
+        this.readyRoom !== state.roomId
+      ) {
+        this.readyRoom = state.roomId;
+        // This is a protocol handshake, not a second user decision. Deduplicate
+        // snapshots; pending commands already retry with the same ID on reconnect.
+        void this.request({ type: 'ready', roomId: state.roomId, turnId: state.turnId }).catch(
+          () => {
+            if (this.readyRoom === state.roomId) this.readyRoom = null;
+          },
+        );
+      }
     } else if (message.type === 'ack') {
       const p = this.pending.get(message.commandId);
       if (p) {

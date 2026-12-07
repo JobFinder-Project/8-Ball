@@ -211,71 +211,17 @@ export function Lobby() {
       </>
     );
   if (screen === 'online') {
-    const waiting =
-      online.queuedAt === null
-        ? 0
-        : Math.max(
-            0,
-            Math.floor((performance.now() + client.serverOffset - online.queuedAt) / 1000),
-          );
     return (
       <main className="lobby">
         <section className="lobby-panel search" aria-live="polite">
-          <div className="eyebrow">SINUCA 8 · MULTIPLAYER</div>
-          <h1>
-            {room
-              ? 'Adversário encontrado'
-              : online.queue
-                ? 'Buscando adversário'
-                : 'Conectando ao salão'}
-          </h1>
-          <p className="selected-table">{TABLES[room?.tableId ?? online.queue ?? tableId].name}</p>
-          <p>
-            {room
-              ? 'Duas pessoas reais. Confirme a entrada para iniciar.'
-              : online.queue
-                ? `Aguardando outro jogador real · ${waiting} s`
-                : 'Estabelecendo uma sessão de convidado segura.'}
-          </p>
-          <p className="connection-label">
-            Conexão:{' '}
-            {online.connection === 'online'
-              ? 'conectada'
-              : online.connection === 'retrying'
-                ? `reconectando (${online.attempt}/10)`
-                : online.connection === 'error'
-                  ? 'indisponível'
-                  : online.connection === 'replaced'
-                    ? 'substituída por outra aba'
-                    : 'conectando'}
-          </p>
-          {room && (
-            <div className="ready-players">
-              {room.names.map((name, i) => (
-                <p key={name}>
-                  {i === online.self ? 'Você' : name}:{' '}
-                  {room.ready[i] ? 'pronto' : 'aguardando confirmação'}
-                </p>
-              ))}
-            </div>
+          {online.connection !== 'error' && online.connection !== 'replaced' && (
+            <div className="search-spinner" aria-hidden="true" />
           )}
+          <h1>Procurando adversários</h1>
           {(notice || online.error) && (
             <p role="alert" className="error-text">
               {notice ?? online.error}
             </p>
-          )}
-          {room && (
-            <button
-              className="primary"
-              disabled={room.ready[online.self!] || online.connection !== 'online'}
-              onClick={() =>
-                void client
-                  .request({ type: 'ready', roomId: room.roomId, turnId: room.turnId })
-                  .catch((e) => setNotice(String(e)))
-              }
-            >
-              {room.ready[online.self!] ? 'Pronto · aguardando o adversário' : 'Entrar na mesa'}
-            </button>
           )}
           <div className="menu-actions">
             <button onClick={() => void cancel()}>Cancelar busca</button>
@@ -294,10 +240,6 @@ export function Lobby() {
               </button>
             )}
           </div>
-          <p className="menu-note">
-            Sem adversário disponível, a busca permanece aberta. Nenhum bot é apresentado como
-            jogador.
-          </p>
         </section>
       </main>
     );
@@ -379,9 +321,6 @@ export function Lobby() {
           </label>
           <AudioCredits />
         </section>
-        <p className="menu-note">
-          Offline funciona sem servidor. Online usa convidados, sem cadastro, moedas ou apostas.
-        </p>
       </div>
     </main>
   );
