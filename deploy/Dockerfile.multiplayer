@@ -1,8 +1,9 @@
-# Prepared only; no image was published and no Cloudflare resources were created.
+# Node keeps real worker_threads; only the gateway runs in the Workers runtime.
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/server/package.json apps/server/package.json
+COPY apps/edge/package.json apps/edge/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/core/package.json packages/core/package.json
 COPY packages/game/package.json packages/game/package.json

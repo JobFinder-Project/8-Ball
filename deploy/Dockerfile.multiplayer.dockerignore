@@ -3,6 +3,8 @@
 !package-lock.json
 !tsconfig.base.json
 !apps/
+!apps/edge/
+!apps/edge/package.json
 !apps/server/
 !apps/server/package.json
 !apps/server/src/

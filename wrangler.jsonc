@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "play",
+  "main": "apps/edge/src/index.ts",
+  "tsconfig": "apps/edge/tsconfig.json",
+  "compatibility_date": "2026-12-07",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "assets": {
+    "directory": "./apps/web/dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/multiplayer", "/healthz"],
+  },
+  "vars": {
+    "PUBLIC_ORIGIN": "https://play.barpool.workers.dev",
+  },
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+  "containers": [
+    {
+      "name": "bar-pool-multiplayer",
+      "class_name": "MatchContainer",
+      "scheduling_policy": "durable_object",
+      "observability": { "enabled": true },
+      "images": {
+        "base": {
+          "dockerfile": "./deploy/Dockerfile.multiplayer",
+          "build_context": ".",
+        },
+      },
+    },
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "MATCH_SERVER", "class_name": "MatchContainer" }],
+  },
+  "exports": {
+    "MatchContainer": { "type": "durable-object", "storage": "sqlite" },
+  },
+}

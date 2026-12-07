@@ -13,18 +13,21 @@
     "dev:server": "npm run dev -w @sinuca/server",
     "build:server": "npm run build -w @sinuca/server",
     "start:server": "npm start -w @sinuca/server",
+    "deploy:cloudflare": "wrangler deploy",
+    "check:cloudflare": "tsc -p apps/edge --noEmit",
     "build": "npm run build -w @sinuca/web",
     "build:single": "npm run build:single -w @sinuca/web",
     "preview": "npm run preview -w @sinuca/web",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/game --noEmit && tsc -p packages/protocol --noEmit && tsc -p apps/web --noEmit && tsc -p apps/server --noEmit",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/game --noEmit && tsc -p packages/protocol --noEmit && tsc -p apps/web --noEmit && tsc -p apps/server --noEmit && npm run check:cloudflare",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run lint && npm run test"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261205.1",
     "@commitlint/cli": "^19.5.0",
     "@commitlint/config-conventional": "^19.5.0",
     "@eslint/js": "^9.13.0",
@@ -34,7 +37,8 @@
     "prettier": "^3.3.3",
     "typescript": "~5.6.3",
     "typescript-eslint": "^8.11.0",
-    "vitest": "^2.1.4"
+    "vitest": "^2.1.4",
+    "wrangler": "4.171.1"
   },
   "engines": {
     "node": ">=20"
