@@ -19,6 +19,22 @@ export class MatchBackend {
     private readonly wait: (milliseconds: number) => Promise<void>,
   ) {}
 
+  /** Probe an existing process only: an alarm must never resurrect an idle server. */
+  async hasActivity(): Promise<boolean> {
+    if (!this.runtime.running) return false;
+    const response = await this.runtime.getTcpPort(PORT).fetch('http://container/healthz', {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw Error('Activity probe failed');
+    }
+    const health = (await response.json()) as { connections?: number; activeRooms?: number };
+    if (!Number.isInteger(health.connections) || !Number.isInteger(health.activeRooms))
+      throw Error('Invalid activity probe');
+    return health.connections! > 0 || health.activeRooms! > 0;
+  }
+
   async fetch(request: Request): Promise<Response> {
     if (!this.ready || !this.runtime.running) {
       this.starting ??= this.startAndWait().finally(() => {

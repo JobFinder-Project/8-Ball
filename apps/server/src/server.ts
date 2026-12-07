@@ -71,6 +71,8 @@ export async function startServer(options: ServerOptions = {}) {
           instanceId: manager.instanceId,
           engineFingerprint,
           rooms: manager.rooms.size,
+          activeRooms: [...manager.rooms.values()].filter((room) => room.status !== 'ended').length,
+          connections: wss.clients.size,
           sessions: manager.sessions.size,
         }),
       );
