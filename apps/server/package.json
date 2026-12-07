@@ -1,0 +1,21 @@
+{
+  "name": "@sinuca/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../scripts/build-server.mjs",
+    "start": "node dist/server.js",
+    "dev": "npm run build && npm start"
+  },
+  "dependencies": {
+    "@sinuca/core": "0.1.0",
+    "@sinuca/game": "0.1.0",
+    "@sinuca/protocol": "0.1.0",
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2",
+    "esbuild": "^0.21.5"
+  }
+}
