@@ -2,8 +2,10 @@ import {
   advance,
   applyCueStrike,
   BALL_RADIUS,
+  BreakPhysicsContext,
   createMatch,
   createRack,
+  createPerfectRack,
   createSimulation,
   createTableGeometry,
   CUE_BALL,
@@ -22,6 +24,7 @@ import {
   ShotRecorder,
   TABLE_7FT,
   type Ball,
+  type BreakPhysicsConfig,
   type Group,
   type MatchState,
   type PlayerIndex,
@@ -35,6 +38,7 @@ import {
 } from '@sinuca/core';
 import { describeOutcome, gameOverText, PLAYER_NAMES, type ToastTone } from './messages';
 import { PocketCollection, POCKET_FALL_DURATION, POCKET_DROP_PROGRESS } from './PocketCollection';
+import { secureBreakSeed } from './breakSeed';
 
 export type Phase = 'aiming' | 'rolling' | 'over';
 
@@ -129,6 +133,11 @@ export class GameController {
   constructor(
     private readonly audio?: GameAudio,
     private readonly random: () => number = Math.random,
+    private readonly breakSeed: () => string = secureBreakSeed,
+    /** Laboratório SBP: desativado até superar a baseline e receber avaliação do autor. */
+    private readonly breakConfig: Partial<BreakPhysicsConfig> | false = false,
+    /** Explicit laboratory injection; default games never use this factory. */
+    private readonly experimentalRack?: (table: TableGeometry, random: () => number) => Ball[],
   ) {
     this.newGame(0);
   }
@@ -140,7 +149,9 @@ export class GameController {
   newGame(firstPlayer?: PlayerIndex): void {
     const starter =
       firstPlayer ?? (this.match.winner !== null ? (this.match.winner === 0 ? 1 : 0) : 0);
-    this.balls = createRack(this.table, this.random);
+    this.balls =
+      this.experimentalRack?.(this.table, this.random) ??
+      (this.breakConfig === false ? createRack : createPerfectRack)(this.table, this.random);
     this.sim = createSimulation(this.table, this.balls);
     this.match = createMatch(starter);
     this.phase = 'aiming';
@@ -297,6 +308,14 @@ export class GameController {
       this.showToast('Primeiro toque na caçapa onde vai encaçapar a bola 8', 'info');
       return false;
     }
+    // Só consome uma seed depois das validações: cancelamento/relógio não são saída.
+    if (this.match.isBreak && this.breakConfig !== false)
+      this.sim.breakPhysics = new BreakPhysicsContext(
+        this.balls,
+        this.breakSeed(),
+        this.breakConfig,
+      );
+    else delete this.sim.breakPhysics;
     this.recorder = new ShotRecorder(isOnEight(this.match, this.match.turn, this.balls));
     const speed = applyCueStrike(this.cueBall, {
       angle: this.aim,
@@ -358,6 +377,7 @@ export class GameController {
 
   private finishShot(): void {
     if (!this.recorder) return;
+    delete this.sim.breakPhysics;
     const { state, outcome } = resolveShot(this.match, this.recorder.record);
     this.recorder = null;
     this.applyOutcome(state, outcome);

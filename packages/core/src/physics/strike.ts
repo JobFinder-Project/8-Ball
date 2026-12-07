@@ -1,6 +1,8 @@
 import type { Ball } from '../ball';
 import { DEFAULT_CUE, type CueParams } from '../constants';
 import { clamp } from '../math/scalar';
+import type { SimulationEvents } from './events';
+import { ballKineticEnergy } from './energy';
 
 export interface Spin {
   /** -1 (esquerda) a 1 (direita). */
@@ -46,9 +48,10 @@ export function cueLaunch(input: ShotInput, params: CueParams = DEFAULT_CUE) {
 }
 
 /** Consome o efeito uma única vez, com intensidade relativa à velocidade de chegada. */
-export function activateCueEffect(ball: Ball): void {
+export function activateCueEffect(ball: Ball, events?: SimulationEvents): void {
   const effect = ball.pendingEffect;
   if (!effect) return;
+  const before = events?.onEnergyChange ? ballKineticEnergy(ball) : 0;
   const speed = Math.hypot(ball.vx, ball.vy);
   // Mistura o rolamento natural com o giro escolhido, em vez de apenas somar.
   // Somar fazia uma puxada parcial virar seguimento após uma aproximação longa.
@@ -60,6 +63,7 @@ export function activateCueEffect(ball: Ball): void {
   // Ponto à direita do eixo do taco produz torque negativo em torno de z.
   ball.side = -speed * effect.x * effect.amount;
   delete ball.pendingEffect;
+  events?.onEnergyChange?.('cue-effect', ballKineticEnergy(ball) - before);
 }
 
 /**

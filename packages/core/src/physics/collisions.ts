@@ -2,17 +2,28 @@ import type { Ball } from '../ball';
 import { BALL_DIAMETER, BALL_RADIUS, type PhysicsParams } from '../constants';
 import type { Segment } from '../table/types';
 import { activateCueEffect } from './strike';
+import type { BreakPhysicsContext } from './breakPhysics';
+import { applyBallTangent, ballTangentSlip } from './ballFriction';
+import type { SimulationEvents } from './events';
+import { ballKineticEnergy } from './energy';
 
 export const CONTACT_TOLERANCE = 1e-6;
 
 /**
  * Colisão entre duas bolas de massa igual.
  * Separa a sobreposição e troca a componente normal da velocidade com restituição e.
- * O giro (u) não muda no impacto instantâneo, e é isso que produz o "seguir" e o "puxar":
+ * Na física convencional o giro não muda; somente o laboratório SBP pode trocar side.
+ * O giro horizontal (u) não muda no impacto, e é isso que produz o "seguir" e o "puxar":
  * a branca para no choque, mas o giro que ela carrega a acelera em seguida.
  * Retorna a velocidade relativa de aproximação (0 se não houve impacto).
  */
-export function resolveBallContact(a: Ball, b: Ball, p: PhysicsParams): number {
+export function resolveBallContact(
+  a: Ball,
+  b: Ball,
+  p: PhysicsParams,
+  sbp?: BreakPhysicsContext,
+  events?: SimulationEvents,
+): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const d2 = dx * dx + dy * dy;
@@ -41,13 +52,29 @@ export function resolveBallContact(a: Ball, b: Ball, p: PhysicsParams): number {
   const approach = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
   if (approach <= 1e-8) return 0;
 
-  const j = ((1 + p.ballRestitution) / 2) * approach;
-  activateCueEffect(a);
-  activateCueEffect(b);
+  const contact = sbp?.contact(a, b);
+  const j = ((1 + (contact?.restitution ?? p.ballRestitution)) / 2) * approach;
+  activateCueEffect(a, events);
+  activateCueEffect(b, events);
+  const before = events?.onContactTrace ? ballKineticEnergy(a) + ballKineticEnergy(b) : 0;
+  const slip = events?.onContactTrace ? ballTangentSlip(a, b, nx, ny) : 0;
+  let jt = 0;
   a.vx -= j * nx;
   a.vy -= j * ny;
   b.vx += j * nx;
   b.vy += j * ny;
+  if (contact?.friction) {
+    const limit = contact.friction * j;
+    jt = Math.max(-limit, Math.min(limit, -ballTangentSlip(a, b, nx, ny) / 7));
+    applyBallTangent(a, b, nx, ny, jt);
+  }
+  events?.onContactTrace?.({
+    time: events.diagnosticTime ?? 0, solver: 'isolated', iterations: 1, attempts: 1,
+    residual: 0, energyBefore: before, energyAfter: ballKineticEnergy(a) + ballKineticEnergy(b),
+    contacts: [{ a: a.id, b: b.id, nx, ny, approach, slip, normalImpulse: j,
+      tangentImpulse: jt, restitution: contact?.restitution ?? p.ballRestitution,
+      friction: contact?.friction ?? 0, target: -(contact?.restitution ?? p.ballRestitution) * approach }],
+  });
   return approach;
 }
 
@@ -57,7 +84,12 @@ export function resolveBallContact(a: Ball, b: Ball, p: PhysicsParams): number {
  * componente tangente e inverte parcialmente o rolamento contra a tabela.
  * Retorna a velocidade normal do impacto (0 se não houve).
  */
-export function resolveCushionContact(ball: Ball, s: Segment, p: PhysicsParams): number {
+export function resolveCushionContact(
+  ball: Ball,
+  s: Segment,
+  p: PhysicsParams,
+  events?: SimulationEvents,
+): number {
   let t = ((ball.x - s.x1) * s.dx + (ball.y - s.y1) * s.dy) / s.lengthSq;
   t = t < 0 ? 0 : t > 1 ? 1 : t;
   const qx = s.x1 + s.dx * t;
@@ -77,7 +109,8 @@ export function resolveCushionContact(ball: Ball, s: Segment, p: PhysicsParams):
   if (vn >= -1e-8) return 0;
 
   // O inglês precisa ser ativado neste contato para influenciar seu rebote.
-  activateCueEffect(ball);
+  activateCueEffect(ball, events);
+  const before = events?.onContactTrace ? ballKineticEnergy(ball) : 0;
 
   ball.vx -= (1 + p.cushionRestitution) * vn * nx;
   ball.vy -= (1 + p.cushionRestitution) * vn * ny;
@@ -97,5 +130,13 @@ export function resolveCushionContact(ball: Ball, s: Segment, p: PhysicsParams):
   const un = ball.ux * nx + ball.uy * ny;
   ball.ux -= (1 + p.cushionRollReversal) * un * nx;
   ball.uy -= (1 + p.cushionRollReversal) * un * ny;
+  events?.onContactTrace?.({
+    time: events.diagnosticTime ?? 0, solver: 'cushion', iterations: 1, attempts: 1,
+    residual: 0, energyBefore: before, energyAfter: ballKineticEnergy(ball),
+    contacts: [{ a: ball.id, b: null, surface: [s.x1, s.y1, s.x2, s.y2], nx, ny,
+      approach: -vn, slip, normalImpulse: -(1 + p.cushionRestitution) * vn,
+      tangentImpulse: impulse, restitution: p.cushionRestitution,
+      friction: p.cushionFriction, target: -p.cushionRestitution * vn }],
+  });
   return -vn;
 }

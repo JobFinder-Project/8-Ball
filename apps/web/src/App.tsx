@@ -13,9 +13,12 @@ import { TableView, type TablePlacement } from './ui/TableView';
 import { Toast } from './ui/Toast';
 import { CollectionTray } from './ui/CollectionTray';
 
-export function App() {
+export function App({ createGame }: { createGame?: (sound: SoundEngine) => GameController } = {}) {
   const sound = useMemo(() => new SoundEngine(), []);
-  const game = useMemo(() => new GameController(sound), [sound]);
+  const game = useMemo(
+    () => (createGame ? createGame(sound) : new GameController(sound)),
+    [sound, createGame],
+  );
   const view = useGameView(game);
   const portrait = useIsPortrait();
   const [tablePlacement, setTablePlacement] = useState<TablePlacement | null>(null);

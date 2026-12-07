@@ -13,6 +13,8 @@ export const EIGHT_BALL = 8;
  */
 export interface Ball {
   id: number;
+  /** Explicit experimental rack slot; never derived from a number or post-jitter sort. */
+  physicalSlot?: number;
   x: number;
   y: number;
   vx: number;
