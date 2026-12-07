@@ -7,9 +7,10 @@ interface Props {
   onExit?: () => void;
   actionLabel?: string;
   playerNames?: readonly [string, string];
+  onLandscape?: () => void;
 }
 
-export function Hud({ view, onNewGame, onExit, actionLabel, playerNames }: Props) {
+export function Hud({ view, onNewGame, onExit, actionLabel, playerNames, onLandscape }: Props) {
   return (
     <header className="hud">
       <PlayerCard player={0} view={view} name={playerNames?.[0]} />
@@ -24,6 +25,11 @@ export function Hud({ view, onNewGame, onExit, actionLabel, playerNames }: Props
           {onExit && (
             <button type="button" onClick={onExit}>
               Menu
+            </button>
+          )}
+          {onLandscape && (
+            <button className="landscape-button" type="button" onClick={onLandscape}>
+              Tela cheia
             </button>
           )}
         </div>

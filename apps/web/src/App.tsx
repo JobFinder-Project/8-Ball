@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { SoundEngine } from './audio/SoundEngine';
 import { GameController } from './game/GameController';
 import { useGameView } from './game/useGameView';
-import { useIsPortrait } from './game/useOrientation';
+import { enterLandscape, useIsPortrait } from './game/useOrientation';
 import { bindKeyboard } from './input/keyboard';
 import { FineAim } from './ui/FineAim';
 import { GameOverDialog } from './ui/GameOverDialog';
@@ -36,6 +36,7 @@ export function App({
   const view = useGameView(game);
   const portrait = useIsPortrait();
   const [tablePlacement, setTablePlacement] = useState<TablePlacement | null>(null);
+  const [orientationNotice, setOrientationNotice] = useState(false);
 
   useEffect(() => {
     void sound.preload();
@@ -76,6 +77,7 @@ export function App({
         onExit={onExit}
         actionLabel={actionLabel}
         playerNames={playerNames}
+        onLandscape={() => void enterLandscape().then((ok) => setOrientationNotice(!ok))}
       />
       <main className="stage">
         <div className="controls-left">
@@ -101,6 +103,17 @@ export function App({
           <CollectionTray game={game} collected={view.collected} placement={tablePlacement} />
         )}
       </main>
+      {orientationNotice && (
+        <div className="orientation-notice" role="status">
+          Ative a rotação automática do aparelho para girar a tela neste navegador.
+          <button
+            onClick={() => setOrientationNotice(false)}
+            aria-label="Fechar aviso de orientação"
+          >
+            ×
+          </button>
+        </div>
+      )}
       <GameOverDialog
         winner={view.winner}
         onAgain={newGame}

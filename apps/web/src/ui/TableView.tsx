@@ -3,6 +3,7 @@ import type { GameController } from '../game/GameController';
 import { TablePointer } from '../input/TablePointer';
 import { SceneRenderer, type TableScreenBounds } from '../render/SceneRenderer';
 import { OfflineClock } from '../game/OfflineClock';
+import { isPortrait } from '../game/useOrientation';
 
 export interface TablePlacement extends TableScreenBounds {
   /** Espaço livre entre os controles à esquerda e a madeira, em pixels. */
@@ -32,7 +33,7 @@ export function TableView({
     const fit = () => {
       const stage = el.closest('.stage') as HTMLElement;
       if (!stage) {
-        scene.resize(el.clientWidth, el.clientHeight);
+        scene.resize(el.clientWidth, el.clientHeight, 0, isPortrait());
         return;
       }
       const hostRect = el.getBoundingClientRect(),
@@ -43,6 +44,7 @@ export function TableView({
         el.clientWidth,
         el.clientHeight,
         besideControls ? Math.max(0, hostRect.left - controls.right) : 0,
+        isPortrait(),
       );
       if (!placement.current) return;
       const bounds = scene.screenBounds();

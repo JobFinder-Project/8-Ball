@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { GameController } from '../game/GameController';
 
 /** Puxe o taco ao longo da barra e solte para tacar. Voltar até o início cancela. */
@@ -12,6 +12,14 @@ export function PowerBar({
   vertical: boolean;
 }) {
   const start = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    // A rotation changes the drag axis. Cancel rather than turning the old
+    // gesture into a shot on an unrelated pointer-up in the new layout.
+    if (start.current) {
+      start.current = null;
+      game.setPower(0);
+    }
+  }, [game, vertical]);
 
   return (
     <div
@@ -41,6 +49,11 @@ export function PowerBar({
         game.shoot();
       }}
       onPointerCancel={() => {
+        start.current = null;
+        game.setPower(0);
+      }}
+      onLostPointerCapture={() => {
+        if (!start.current) return;
         start.current = null;
         game.setPower(0);
       }}

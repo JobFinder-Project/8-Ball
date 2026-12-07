@@ -106,14 +106,14 @@ export class SceneRenderer {
     }
   }
 
-  resize(width: number, height: number, leftPadding = 0): void {
+  resize(width: number, height: number, leftPadding = 0, portrait = height > width * 1.05): void {
     this.leftPadding = leftPadding;
     this.renderer.setSize(width + leftPadding, height, false);
     this.renderer.domElement.style.width = `${width + leftPadding}px`;
     this.renderer.domElement.style.height = `${height}px`;
     this.renderer.domElement.style.position = 'relative';
     this.renderer.domElement.style.left = `${-leftPadding}px`;
-    this.portrait = height > width * 1.05;
+    this.portrait = portrait;
     const aspect = width / Math.max(1, height);
     this.camera.aspect = aspect;
     const { length: L, width: W, railWidth: rw } = this.game.table.spec;

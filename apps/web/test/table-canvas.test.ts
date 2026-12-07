@@ -38,6 +38,28 @@ function scene(width: number, height: number, padding: number, spec: TableSpec) 
 }
 
 describe.each([TABLE_7FT, TABLE_9FT])('canvas do taco sobre a calha (mesa $length)', (spec) => {
+  it.each([true, false])(
+    'usa a orientação da interface sem desalinhar o toque (retrato: %s)',
+    (portrait) => {
+      const { instance, camera, table, size } = scene(520, 560, 0, spec);
+      instance.resize(520, 560, 0, portrait);
+      Object.assign(instance, {
+        world: { position: new Vector3(-table.spec.length / 2, 0, -table.spec.width / 2) },
+        raycaster: new Raycaster(),
+        pickPlane: new Plane(new Vector3(0, 1, 0), -BALL_RADIUS),
+      });
+      instance.screenBounds(); // updates the camera world matrix
+      const p = new Vector3(
+        300 - table.spec.length / 2,
+        BALL_RADIUS,
+        200 - table.spec.width / 2,
+      ).project(camera);
+      const picked = instance.pick(100 + ((p.x + 1) * size.x) / 2, 50 + ((1 - p.y) * size.y) / 2)!;
+      expect(picked.x).toBeCloseTo(300, 7);
+      expect(picked.y).toBeCloseTo(200, 7);
+      expect(camera.up.x).toBe(portrait ? -1 : 0);
+    },
+  );
   it.each([
     [1360, 710, 16],
     [1633, 910, 19],
