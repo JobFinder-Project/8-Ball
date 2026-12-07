@@ -1,7 +1,15 @@
 import { Worker } from 'node:worker_threads';
-import type { TimelineInput, ShotTimeline } from '../../../packages/game/src/timeline';
+import type {
+  TimelineInput,
+  ShotTimeline,
+  TimelineChunk,
+} from '../../../packages/game/src/timeline';
 export interface ShotExecutor {
-  run(id: string, input: TimelineInput): Promise<ShotTimeline>;
+  run(
+    id: string,
+    input: TimelineInput,
+    progress?: (chunk: TimelineChunk) => void,
+  ): Promise<ShotTimeline>;
   cancel?(id: string): void;
   close?(): Promise<void>;
 }
@@ -10,6 +18,7 @@ type Task = {
   input: TimelineInput;
   resolve: (v: ShotTimeline) => void;
   reject: (error: Error) => void;
+  progress?: (chunk: TimelineChunk) => void;
 };
 type Slot = {
   worker: Worker;
@@ -39,17 +48,24 @@ export class ShotPool implements ShotExecutor {
     if (this.closed) return;
     const slot: Slot = { worker: new Worker(this.filename), task: null, timer: null, dead: false };
     this.slots.push(slot);
-    slot.worker.on('message', (message: { id: string; result?: ShotTimeline; error?: string }) => {
-      const task = slot.task;
-      if (!task || task.id !== message.id) return;
-      if (slot.timer) clearTimeout(slot.timer);
-      slot.timer = null;
-      slot.task = null;
-      if (message.error || !message.result)
-        task.reject(Error(message.error ?? 'Empty worker result'));
-      else task.resolve(message.result);
-      this.dispatch();
-    });
+    slot.worker.on(
+      'message',
+      (message: { id: string; result?: ShotTimeline; chunk?: TimelineChunk; error?: string }) => {
+        const task = slot.task;
+        if (!task || task.id !== message.id) return;
+        if (message.chunk) {
+          task.progress?.(message.chunk);
+          return;
+        }
+        if (slot.timer) clearTimeout(slot.timer);
+        slot.timer = null;
+        slot.task = null;
+        if (message.error || !message.result)
+          task.reject(Error(message.error ?? 'Empty worker result'));
+        else task.resolve(message.result);
+        this.dispatch();
+      },
+    );
     const failed = (error: Error) => {
       slot.dead = true;
       if (slot.timer) clearTimeout(slot.timer);
@@ -66,11 +82,15 @@ export class ShotPool implements ShotExecutor {
       }
     });
   }
-  run(id: string, input: TimelineInput): Promise<ShotTimeline> {
+  run(
+    id: string,
+    input: TimelineInput,
+    progress?: (chunk: TimelineChunk) => void,
+  ): Promise<ShotTimeline> {
     if (this.closed || this.queue.length >= this.maxQueued)
       return Promise.reject(Error('Simulation capacity reached'));
     return new Promise((resolve, reject) => {
-      this.queue.push({ id, input: structuredClone(input), resolve, reject });
+      this.queue.push({ id, input: structuredClone(input), resolve, reject, progress });
       this.dispatch();
     });
   }

@@ -2,8 +2,34 @@ import { describe, it, expect } from 'vitest';
 import { createRandom } from '@sinuca/core';
 import { MatchController } from '../src/MatchController';
 import { TABLES, type TableId } from '../src/tables';
-import { computeTimeline } from '../src/timeline';
+import { computeTimeline, type TimelineChunk } from '../src/timeline';
 describe('tacada autoritativa com o motor compartilhado', () => {
+  it('publica o início antes de terminar, sem alterar nenhum quadro, evento ou resultado', () => {
+    const g = new MatchController(undefined, createRandom(11));
+    const input = {
+      tableId: '7ft' as const,
+      seed: 'a'.repeat(64),
+      start: g.snapshot(),
+      shot: { angle: 0, power: 1, spin: { x: 0, y: 0 } },
+    };
+    const chunks: TimelineChunk[] = [];
+    let finished = false;
+    const streamed = computeTimeline(input, (chunk) => {
+      expect(finished).toBe(false);
+      chunks.push(structuredClone(chunk));
+    });
+    finished = true;
+    const full = computeTimeline(input);
+    expect(chunks[0]!.duration).toBe(0.08);
+    expect(chunks[0]!.frames[0]!.world.phase).toBe('rolling');
+    expect(streamed.frames).toEqual(full.frames);
+    expect(streamed.events).toEqual(full.events);
+    const frames = chunks.flatMap((c) => c.frames),
+      events = chunks.flatMap((c) => c.events);
+    expect(frames).toEqual(full.frames.slice(0, frames.length));
+    expect(events).toEqual(full.events.slice(0, events.length));
+    expect(streamed.frames.at(-1)!.world.spin).toEqual({ x: 0, y: 0 });
+  });
   it.each(['7ft', '9ft'] as TableId[])(
     'reproduz o estado integral e regras de1ms em %s',
     (tableId) => {

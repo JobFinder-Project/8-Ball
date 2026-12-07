@@ -177,7 +177,7 @@ export class SceneRenderer {
       g.aim,
       g.power * 240,
       g.spin,
-      g.canAct && cue.active && !this.draggingCue,
+      g.showAim && cue.active && !this.draggingCue,
       g.balls,
       g.table,
     );

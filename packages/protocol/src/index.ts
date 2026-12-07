@@ -14,7 +14,7 @@ export type ClientBody =
   | { type: 'leave' }
   | ({ type: 'ready' } & Guard)
   | ({ type: 'resign' } & Guard)
-  | ({ type: 'aim'; angle: number; spin: Spin } & Guard)
+  | ({ type: 'aim'; angle: number; spin: Spin; power?: number } & Guard)
   | ({ type: 'place'; position: Vec2 } & Guard)
   | ({ type: 'call'; pocketId: number } & Guard)
   | ({ type: 'shoot'; angle: number; power: number; spin: Spin } & Guard);
@@ -152,6 +152,13 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (value.type === 'shoot') {
         keys.push('power');
         valid = valid && finite(value.power) && value.power >= 0.03 && value.power <= 1;
+      }
+      if (value.type === 'aim') {
+        keys.push('power');
+        valid =
+          valid &&
+          (value.power === undefined ||
+            (finite(value.power) && value.power >= 0 && value.power <= 1));
       }
       if (value.type === 'place') {
         keys.push('position');

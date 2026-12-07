@@ -56,6 +56,10 @@ export class GameController extends MatchController {
   override get canAct(): boolean {
     return !this.recovering && super.canAct;
   }
+  /** Presentation is independent of whose controls are enabled online. */
+  get showAim(): boolean {
+    return this.canAct;
+  }
   setRecovering(value: boolean): void {
     this.recovering = value;
     this.audioGate.enabled = !value;

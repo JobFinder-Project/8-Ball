@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { RoomManager, type Connection, type ManagerOptions } from '../src/manager';
-import { computeTimeline, type TimelineInput } from '../../../packages/game/src/timeline';
+import {
+  computeTimeline,
+  type TimelineInput,
+  type TimelineChunk,
+} from '../../../packages/game/src/timeline';
+import type { ShotExecutor } from '../src/pool';
 import {
   parseClientMessage,
   type ClientBody,
@@ -8,12 +13,12 @@ import {
 } from '../../../packages/protocol/src';
 import type { TableId } from '../../../packages/game/src/tables';
 
-function harness(options: ManagerOptions = {}) {
+function harness(options: ManagerOptions = {}, executor?: ShotExecutor) {
   let now = 0,
     commands = 0,
     runs = 0;
   const manager = new RoomManager(
-    {
+    executor ?? {
       run: async (_id: string, input: TimelineInput) => {
         runs++;
         return computeTimeline(input);
@@ -162,6 +167,65 @@ describe('sessões e matchmaking autoritativos', () => {
   });
 });
 describe('comandos, regras e tempo oficial', () => {
+  it('transmite mira e recuo do taco apenas do jogador da vez, e limpa efeito no estouro do relógio', () => {
+    const h = harness(),
+      r = h.start();
+    const aim = {
+      type: 'aim' as const,
+      ...h.guard(r.a),
+      angle: 0.7,
+      power: 0.8,
+      spin: { x: 0.4, y: -0.2 },
+    };
+    expect(h.send(r.a, aim).ok).toBe(true);
+    const world = h.manager.snapshot(r.room).world;
+    expect(world.power).toBe(0.8);
+    expect(world.aim).toBe(0.7);
+    expect(world.spin).toEqual(aim.spin);
+    expect(h.send(r.b, { ...aim, power: 1 }).code).toBe('NOT_YOUR_TURN');
+    h.setNow(30001);
+    expect(r.room.game.spin).toEqual({ x: 0, y: 0 });
+    expect(r.room.game.power).toBe(0);
+  });
+
+  it('reproduz quadros parciais antes da conclusão e não antecipa vez, eventos ou relógio se o worker atrasar', async () => {
+    let publish!: (chunk: TimelineChunk) => void;
+    let finish!: (timeline: ReturnType<typeof computeTimeline>) => void;
+    let full!: ReturnType<typeof computeTimeline>;
+    const h = harness(
+      {},
+      {
+        run: (_id, input, progress) => {
+          full = computeTimeline(input);
+          publish = progress!;
+          return new Promise((resolve) => {
+            finish = resolve;
+          });
+        },
+      },
+    );
+    const r = h.start();
+    h.send(r.a, { type: 'shoot', ...h.guard(r.a), angle: 0, power: 1, spin: { x: 0.3, y: 0.3 } });
+    expect(r.room.computing).toBe(true);
+    const first = full.frames.filter((f) => f.time <= 0.08);
+    publish({ frames: first, events: full.events.filter((e) => e.time <= 0.08), duration: 0.08 });
+    expect(r.room.computing).toBe(false);
+    expect(r.room.game.phase).toBe('rolling');
+    h.setNow(2000); // deliberately starve the stream
+    expect(r.room.turnId).toBe(1);
+    expect(r.room.deadline).toBeNull();
+    expect(r.room.game.snapshot()).toEqual(first.at(-1)!.world);
+    finish(full);
+    await Promise.resolve();
+    h.setNow(2001);
+    expect(r.room.turnId).toBe(1); // no jump past the missing two seconds
+    h.setNow(2000 + full.duration * 1000);
+    expect(r.room.turnId).toBe(2);
+    expect(r.room.game.spin).toEqual({ x: 0, y: 0 });
+    expect(r.room.game.clock).toBeGreaterThan(29);
+    expect(r.room.history.filter((e) => e.kind === 'cue')).toHaveLength(1);
+    expect(r.room.history.filter((e) => e.kind === 'turn')).toHaveLength(1);
+  });
   it('rejeita fora da vez, posição inválida e comando de turno encerrado', () => {
     const h = harness(),
       r = h.start();

@@ -2,6 +2,21 @@ import { describe, it, expect } from 'vitest';
 import { MatchController } from '../../game/src/MatchController';
 import { parseClientMessage, parseServerMessage, validWorld, type RoomSnapshot } from '../src';
 describe('protocolo versionado e limites de entrada', () => {
+  it('aceita força de apresentação limitada na mira, mantendo clientes antigos compatíveis', () => {
+    const aim = {
+      v: 1,
+      id: 'aim',
+      type: 'aim',
+      roomId: 'room',
+      turnId: 1,
+      angle: 0,
+      spin: { x: 0, y: 0 },
+    };
+    expect(parseClientMessage(aim)).not.toBeNull();
+    for (const power of [0, 0.5, 1]) expect(parseClientMessage({ ...aim, power })).not.toBeNull();
+    for (const power of [-0.1, 1.1, NaN, Infinity, '0.5'])
+      expect(parseClientMessage({ ...aim, power })).toBeNull();
+  });
   it('aceita somente comandos tipados, não estados físicos enviados pelo cliente', () => {
     const shot = {
       v: 1,

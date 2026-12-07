@@ -492,6 +492,9 @@ export class MatchController {
     this.match = state;
     this.clock = SHOT_CLOCK_SECONDS;
     this.power = 0;
+    // Selection belongs to this shot, not the next player (nor a continuation).
+    // This does not touch the balls' physical angular state.
+    this.spin = { x: 0, y: 0 };
 
     if (outcome.gameOver) {
       this.phase = 'over';

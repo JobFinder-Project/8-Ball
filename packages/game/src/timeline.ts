@@ -19,12 +19,18 @@ export interface ShotTimeline {
   duration: number;
   computeMs: number;
 }
+export type TimelineChunk = Pick<ShotTimeline, 'frames' | 'events' | 'duration'>;
 /** Same shared rules/controller and core 1ms step. No client physics or alternative equations. */
-export function computeTimeline(input: TimelineInput): ShotTimeline {
+export function computeTimeline(
+  input: TimelineInput,
+  progress?: (chunk: TimelineChunk) => void,
+): ShotTimeline {
   const began = performance.now(),
     events: TimelineEvent[] = [],
     frames: ShotTimeline['frames'] = [];
   let ms = 0;
+  let sentFrames = 0,
+    sentEvents = 0;
   const event = (kind: keyof GameAudio, value?: number) => {
     if (events.length >= 20000) throw Error('Shot event budget exceeded');
     events.push({ time: ms / 1000, kind, value });
@@ -57,6 +63,15 @@ export function computeTimeline(input: TimelineInput): ShotTimeline {
     game.tick(0.001);
     if (ms % 40 === 0 || game.phase !== 'rolling')
       frames.push({ time: ms / 1000, world: game.snapshot() });
+    if (progress && game.phase === 'rolling' && (ms === 80 || ms % 200 === 0)) {
+      progress({
+        frames: frames.slice(sentFrames),
+        events: events.slice(sentEvents),
+        duration: ms / 1000,
+      });
+      sentFrames = frames.length;
+      sentEvents = events.length;
+    }
   }
   if (game.phase === 'rolling') throw Error('Shot failed to settle in30s');
   return { frames, events, duration: ms / 1000, computeMs: performance.now() - began };

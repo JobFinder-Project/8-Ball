@@ -34,6 +34,7 @@ interface Playback {
   started: number;
   frame: number;
   event: number;
+  complete: boolean;
 }
 export interface Room {
   id: string;
@@ -302,6 +303,7 @@ export class RoomManager {
           else if (message.type === 'aim') {
             room.game.setAim(message.angle);
             room.game.setSpin(message.spin);
+            if (message.power !== undefined) room.game.setPower(message.power);
             room.revision++;
           } else if (message.type === 'place') {
             if (
@@ -333,19 +335,51 @@ export class RoomManager {
               const jobId = room.id + ':' + room.shotId;
               room.jobId = jobId;
               void this.executor
-                .run(jobId, {
-                  tableId: room.tableId,
-                  seed: room.seed,
-                  start: room.game.snapshot(),
-                  shot: { angle: message.angle, power: message.power, spin: message.spin },
-                })
+                .run(
+                  jobId,
+                  {
+                    tableId: room.tableId,
+                    seed: room.seed,
+                    start: room.game.snapshot(),
+                    shot: { angle: message.angle, power: message.power, spin: message.spin },
+                  },
+                  (chunk) => {
+                    if (room.status !== 'active' || room.jobId !== jobId) return;
+                    if (!room.playback) {
+                      room.playback = {
+                        timeline: { frames: [], events: [], duration: 0, computeMs: 0 },
+                        started: this.now(),
+                        frame: -1,
+                        event: 0,
+                        complete: false,
+                      };
+                      room.computing = false;
+                    }
+                    const timeline = room.playback.timeline;
+                    timeline.frames.push(...chunk.frames);
+                    timeline.events.push(...chunk.events);
+                    timeline.duration = chunk.duration;
+                    this.tickRoom(room, this.now());
+                    this.broadcast(room);
+                  },
+                )
                 .then((timeline) => {
                   if (room.status !== 'active' || room.jobId !== jobId) return;
                   this.metrics.computeMs.push(timeline.computeMs);
                   if (this.metrics.computeMs.length > 1000) this.metrics.computeMs.shift();
                   room.computing = false;
                   room.jobId = null;
-                  room.playback = { timeline, started: this.now(), frame: -1, event: 0 };
+                  if (room.playback) {
+                    room.playback.timeline = timeline;
+                    room.playback.complete = true;
+                  } else
+                    room.playback = {
+                      timeline,
+                      started: this.now(),
+                      frame: -1,
+                      event: 0,
+                      complete: true,
+                    };
                   room.revision++;
                   this.tickRoom(room, this.now());
                   this.broadcast(room);
@@ -505,8 +539,14 @@ export class RoomManager {
     }
     if (room.computing) return;
     if (room.playback) {
-      const p = room.playback,
-        t = Math.max(0, (now - p.started) / 1000);
+      const p = room.playback;
+      let t = Math.max(0, (now - p.started) / 1000);
+      // Under load, hold at the last authoritative frame rather than skipping
+      // ahead, inventing physics, or consuming the next player's shot clock.
+      if (!p.complete && t > p.timeline.duration) {
+        p.started += (t - p.timeline.duration) * 1000;
+        t = p.timeline.duration;
+      }
       while (p.event < p.timeline.events.length && p.timeline.events[p.event]!.time <= t) {
         const e = p.timeline.events[p.event++]!;
         this.event(room, e.kind, p.started + e.time * 1000, e.value);
@@ -519,7 +559,7 @@ export class RoomManager {
         room.game.restore(p.timeline.frames[index]!.world);
         room.revision++;
       }
-      if (t >= p.timeline.duration) {
+      if (p.complete && t >= p.timeline.duration) {
         room.game.restore(p.timeline.frames.at(-1)!.world);
         room.logicalAt = p.started + p.timeline.duration * 1000;
         room.playback = null;

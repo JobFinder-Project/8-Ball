@@ -126,7 +126,7 @@ export class AimGuide {
 
   update(game: GameController, time: number, draggingCue: boolean): void {
     this.hideAll();
-    if (!game.canAct) return;
+    if (!game.showAim) return;
     const cue = game.cueBall;
     const m = game.match;
 
@@ -143,7 +143,7 @@ export class AimGuide {
       }
     }
 
-    if (m.ballInHand) {
+    if (m.ballInHand && game.canAct) {
       this.handRing.visible = true;
       this.handRing.position.set(cue.x, 1, cue.y);
       this.handRing.rotation.y = time * 0.001;

@@ -14,6 +14,7 @@ export class RemoteGameController extends GameController {
   private shotPending = false;
   private lastEvent = 0;
   private draftAt = 0;
+  private draftTimer: ReturnType<typeof setTimeout> | null = null;
   private positionUntil = 0;
   constructor(
     private readonly client: OnlineClient,
@@ -37,6 +38,17 @@ export class RemoteGameController extends GameController {
   }
   setConnection(value: boolean) {
     this.connected = value;
+    if (!value) this.cancelDraft();
+  }
+  override get showAim(): boolean {
+    return (
+      this.connected &&
+      !this.shotPending &&
+      !!this.official &&
+      this.official.status === 'active' &&
+      !this.official.computing &&
+      this.phase === 'aiming'
+    );
   }
   override get canAct(): boolean {
     return (
@@ -53,9 +65,28 @@ export class RemoteGameController extends GameController {
     return { roomId: this.official!.roomId, turnId: this.official!.turnId };
   }
   private draft() {
-    if (!this.canAct || performance.now() - this.draftAt < 50) return;
+    if (!this.canAct) return;
+    const remaining = 50 - (performance.now() - this.draftAt);
+    if (remaining > 0) {
+      this.draftTimer ??= setTimeout(() => {
+        this.draftTimer = null;
+        this.draft();
+      }, remaining);
+      return;
+    }
+    this.cancelDraft();
     this.draftAt = performance.now();
-    this.client.fire({ type: 'aim', ...this.guard(), angle: this.aim, spin: this.spin });
+    this.client.fire({
+      type: 'aim',
+      ...this.guard(),
+      angle: this.aim,
+      spin: this.spin,
+      power: this.power,
+    });
+  }
+  private cancelDraft() {
+    if (this.draftTimer !== null) clearTimeout(this.draftTimer);
+    this.draftTimer = null;
   }
   override setAim(angle: number) {
     if (!this.canAct) return;
@@ -83,7 +114,10 @@ export class RemoteGameController extends GameController {
     this.draft();
   }
   override setPower(power: number) {
-    if (this.canAct) super.setPower(power);
+    if (this.canAct) {
+      super.setPower(power);
+      this.draft();
+    }
   }
   override placeCue(position: Vec2) {
     if (!this.canAct || !super.placeCue(position)) return false;
@@ -109,6 +143,7 @@ export class RemoteGameController extends GameController {
       spin: { ...this.spin },
     };
     this.shotPending = true;
+    this.cancelDraft();
     super.setPower(0);
     void this.client
       .request(body)
@@ -125,6 +160,13 @@ export class RemoteGameController extends GameController {
     if (!ok) this.shotPending = false;
   }
   accept(state: RoomSnapshot, self: PlayerIndex, events: RoomEvent[], reset: boolean) {
+    if (
+      reset ||
+      this.official?.turnId !== state.turnId ||
+      state.computing ||
+      state.world.phase !== 'aiming'
+    )
+      this.cancelDraft();
     const ownDraft =
       this.official?.turnId === state.turnId &&
       this.official?.world.match.turn === self &&
