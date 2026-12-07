@@ -3,7 +3,15 @@ import type { GameView } from '../game/GameController';
 import { GROUP_LABEL, PLAYER_NAMES } from '../game/messages';
 import { BallChip } from './BallChip';
 
-export function PlayerCard({ player, view }: { player: PlayerIndex; view: GameView }) {
+export function PlayerCard({
+  player,
+  view,
+  name,
+}: {
+  player: PlayerIndex;
+  view: GameView;
+  name?: string;
+}) {
   const group = view.groups[player];
   const active = view.winner === null && view.turn === player;
   const status = view.winner
@@ -20,10 +28,10 @@ export function PlayerCard({ player, view }: { player: PlayerIndex; view: GameVi
   return (
     <section
       className={`player p${player}${active ? ' active' : ''}${late ? ' late' : ''}`}
-      aria-label={PLAYER_NAMES[player]}
+      aria-label={name ?? PLAYER_NAMES[player]}
     >
       <div className="avatar">{player + 1}</div>
-      <div className="name">{PLAYER_NAMES[player]}</div>
+      <div className="name">{name ?? PLAYER_NAMES[player]}</div>
       <div className="status">{status}</div>
       <div className="chips">
         {group &&

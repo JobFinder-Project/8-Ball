@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { Lobby } from './Lobby';
 import './styles/tokens.css';
 import './styles/app.css';
 
@@ -89,6 +90,6 @@ if (import.meta.env.DEV && /^CAB-(PGS|HC|LN)-B[02]$/.test(requested ?? '')) {
 } else
   root.render(
     <StrictMode>
-      <App />
+      <Lobby />
     </StrictMode>,
   );

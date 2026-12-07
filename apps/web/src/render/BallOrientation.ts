@@ -13,14 +13,23 @@ export class BallOrientation {
   private readonly offsets = new WeakMap<Ball, Quaternion>();
   private readonly physical = new Quaternion();
 
-  quaternion(ball: Ball, alignRack: boolean, portrait: boolean, out: Quaternion): Quaternion {
+  quaternion(
+    ball: Ball,
+    alignRack: boolean,
+    portrait: boolean,
+    out: Quaternion,
+    initialOrientation?: number[],
+  ): Quaternion {
     orientationToQuaternion(ball.orientation, this.physical);
     let offset = this.offsets.get(ball);
     if (!offset || alignRack) {
       offset ??= new Quaternion();
       out.copy(FACE_UP);
       if (portrait) out.premultiply(PORTRAIT);
-      offset.copy(this.physical).invert().multiply(out);
+      const initial = initialOrientation
+        ? orientationToQuaternion(initialOrientation, new Quaternion())
+        : this.physical;
+      offset.copy(initial).invert().multiply(out);
       this.offsets.set(ball, offset);
     }
     // Após a saída, mantém o deslocamento inicial: os números rolam com a esfera.

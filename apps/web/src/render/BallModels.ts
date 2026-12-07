@@ -42,7 +42,15 @@ export class BallModels {
       if (ball.active) {
         m.visible = true;
         m.position.set(ball.x, BALL_RADIUS, ball.y);
-        m.quaternion.copy(this.orientation.quaternion(ball, alignRack, portrait, this.q));
+        m.quaternion.copy(
+          this.orientation.quaternion(
+            ball,
+            alignRack,
+            portrait,
+            this.q,
+            game.networkMode ? game.rackOrientations[ball.id] : undefined,
+          ),
+        );
         m.scale.setScalar(1);
       } else {
         m.visible = false;
@@ -53,7 +61,15 @@ export class BallModels {
       const k = f.t;
       const pose = pocketFallPose(f.from, f.pocket, k);
       m.visible = true;
-      m.quaternion.copy(this.orientation.quaternion(f.ball, false, portrait, this.q));
+      m.quaternion.copy(
+        this.orientation.quaternion(
+          f.ball,
+          false,
+          portrait,
+          this.q,
+          game.networkMode ? game.rackOrientations[f.ball.id] : undefined,
+        ),
+      );
       m.rotateZ(k * 1.2);
       m.position.set(pose.x, pose.height, pose.z);
       m.scale.setScalar(1);

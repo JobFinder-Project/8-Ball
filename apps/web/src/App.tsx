@@ -13,7 +13,21 @@ import { TableView, type TablePlacement } from './ui/TableView';
 import { Toast } from './ui/Toast';
 import { CollectionTray } from './ui/CollectionTray';
 
-export function App({ createGame }: { createGame?: (sound: SoundEngine) => GameController } = {}) {
+export function App({
+  createGame,
+  onExit,
+  onAction,
+  actionLabel,
+  playerNames,
+  muted = false,
+}: {
+  createGame?: (sound: SoundEngine) => GameController;
+  onExit?: () => void;
+  onAction?: () => void;
+  actionLabel?: string;
+  playerNames?: readonly [string, string];
+  muted?: boolean;
+} = {}) {
   const sound = useMemo(() => new SoundEngine(), []);
   const game = useMemo(
     () => (createGame ? createGame(sound) : new GameController(sound)),
@@ -34,12 +48,20 @@ export function App({ createGame }: { createGame?: (sound: SoundEngine) => GameC
   }, [sound]);
 
   const newGame = () => {
+    if (onAction) {
+      onAction();
+      return;
+    }
     sound.reset();
     game.newGame();
   };
 
+  useEffect(() => {
+    sound.muted = muted;
+  }, [sound, muted]);
+
   useEffect(
-    () => bindKeyboard(game, () => game.paused || view.winner !== null),
+    () => bindKeyboard(game, () => game.paused || game.recovering || view.winner !== null),
     [game, view.winner],
   );
 
@@ -48,7 +70,13 @@ export function App({ createGame }: { createGame?: (sound: SoundEngine) => GameC
       className={`app${portrait ? ' portrait' : ''}`}
       onPointerDownCapture={() => sound.unlock()}
     >
-      <Hud view={view} onNewGame={newGame} />
+      <Hud
+        view={view}
+        onNewGame={newGame}
+        onExit={onExit}
+        actionLabel={actionLabel}
+        playerNames={playerNames}
+      />
       <main className="stage">
         <div className="controls-left">
           <SpinControl game={game} spin={view.spin} />
@@ -73,7 +101,12 @@ export function App({ createGame }: { createGame?: (sound: SoundEngine) => GameC
           <CollectionTray game={game} collected={view.collected} placement={tablePlacement} />
         )}
       </main>
-      <GameOverDialog winner={view.winner} onAgain={newGame} />
+      <GameOverDialog
+        winner={view.winner}
+        onAgain={newGame}
+        playerNames={playerNames}
+        actionLabel={actionLabel}
+      />
     </div>
   );
 }

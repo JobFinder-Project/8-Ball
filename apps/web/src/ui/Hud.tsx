@@ -4,23 +4,31 @@ import { PlayerCard } from './PlayerCard';
 interface Props {
   view: GameView;
   onNewGame(): void;
+  onExit?: () => void;
+  actionLabel?: string;
+  playerNames?: readonly [string, string];
 }
 
-export function Hud({ view, onNewGame }: Props) {
+export function Hud({ view, onNewGame, onExit, actionLabel, playerNames }: Props) {
   return (
     <header className="hud">
-      <PlayerCard player={0} view={view} />
+      <PlayerCard player={0} view={view} name={playerNames?.[0]} />
       <div className="hud-center">
         <div className="brand">
           SINUCA <b>8</b>
         </div>
         <div className="hud-buttons">
           <button type="button" onClick={onNewGame}>
-            Nova partida
+            {actionLabel ?? 'Nova partida'}
           </button>
+          {onExit && (
+            <button type="button" onClick={onExit}>
+              Menu
+            </button>
+          )}
         </div>
       </div>
-      <PlayerCard player={1} view={view} />
+      <PlayerCard player={1} view={view} name={playerNames?.[1]} />
     </header>
   );
 }
