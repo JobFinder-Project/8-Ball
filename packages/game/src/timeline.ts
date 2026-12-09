@@ -2,6 +2,7 @@ import { createRandom, type ShotInput } from '@sinuca/core';
 import { MatchController, type GameAudio } from './MatchController';
 import type { MatchSnapshot } from './snapshot';
 import { TABLES, type TableId } from './tables';
+import { validateAssembly } from './breakProfiles';
 export interface TimelineInput {
   tableId: TableId;
   seed: string;
@@ -50,7 +51,15 @@ export function computeTimeline(
     false,
     undefined,
     TABLES[input.tableId].spec,
+    input.start.physics
+      ? { profile: input.start.physics.profile, nextSeed: () => input.seed }
+      : undefined,
   );
+  if (input.start.physics) {
+    validateAssembly(input.start.physics);
+    if (input.start.physics.seed !== input.seed)
+      throw Error('Authoritative assembly seed mismatch');
+  }
   if (input.start.phase !== 'aiming') throw Error('A shot must start from rest');
   game.restore(input.start);
   game.setAim(input.shot.angle);
@@ -61,7 +70,13 @@ export function computeTimeline(
   while (game.phase === 'rolling' && ms < 30000) {
     ms++;
     game.tick(0.001);
-    if (ms % 40 === 0 || game.phase !== 'rolling')
+    if (
+      ms % 40 === 0 ||
+      (input.start.physics?.profile !== 'standard' &&
+        input.start.physics !== undefined &&
+        [500, 1000, 1500].includes(ms)) ||
+      game.phase !== 'rolling'
+    )
       frames.push({ time: ms / 1000, world: game.snapshot() });
     if (progress && game.phase === 'rolling' && (ms === 80 || ms % 200 === 0)) {
       progress({

@@ -1,5 +1,5 @@
 import { createTopologyRack } from '@sinuca/core';
-import { cabProfile } from '../../../../scripts/cab/profiles';
+import { cabProfile } from '../../../../packages/game/src/cabProfiles';
 import { GameController, type GameAudio } from './GameController';
 import { secureBreakSeed } from './breakSeed';
 

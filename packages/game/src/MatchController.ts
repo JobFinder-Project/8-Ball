@@ -40,6 +40,19 @@ import {
 import { describeOutcome, gameOverText, PLAYER_NAMES, type ToastTone } from './messages';
 import { PocketCollection, POCKET_FALL_DURATION, POCKET_DROP_PROGRESS } from './PocketCollection';
 import type { MatchSnapshot } from './snapshot';
+import {
+  assembleBreak,
+  validateAssembly,
+  type BreakAssembly,
+  type BreakAssemblyOptions,
+} from './breakProfiles';
+
+export interface BreakExecution {
+  solver: 'cluster' | 'isolated' | 'HC' | 'LN';
+  firstContactTime: number;
+  consumedSeconds: number;
+  substeps: number;
+}
 
 export type Phase = 'aiming' | 'rolling' | 'over';
 
@@ -106,6 +119,14 @@ export class MatchController {
   paused = false;
   falling: FallingBall[] = [];
   readonly collection = new PocketCollection();
+  private assembly: BreakAssembly | undefined;
+  private execution: BreakExecution | undefined;
+  get physics() {
+    return this.assembly ? structuredClone(this.assembly) : undefined;
+  }
+  get physicsExecution() {
+    return this.execution ? { ...this.execution } : undefined;
+  }
 
   private sim!: Simulation;
   private recorder: ShotRecorder | null = null;
@@ -146,8 +167,32 @@ export class MatchController {
     /** Explicit laboratory injection; default games never use this factory. */
     private readonly experimentalRack?: (table: TableGeometry, random: () => number) => Ball[],
     tableSpec: TableSpec = TABLE_7FT,
+    private readonly assemblyOptions?: BreakAssemblyOptions,
   ) {
     this.table = createTableGeometry(tableSpec);
+    if (assemblyOptions) {
+      // These hooks are receipts from the solver, not a copy of the selected UI flag.
+      this.events.onContactTrace = (trace) => {
+        if (!this.execution && (trace.solver === 'isolated' || trace.solver === 'cluster'))
+          this.execution = {
+            solver: trace.solver,
+            firstContactTime: trace.time,
+            consumedSeconds: 0,
+            substeps: 0,
+          };
+      };
+      this.events.onCompliantBoundary = (sample) => {
+        if (sample.phase === 'end' && this.sim.compliant) {
+          const episode = this.sim.compliant;
+          this.execution = {
+            solver: this.sim.breakPhysics?.contactOptions.damping === 'ln-energy' ? 'LN' : 'HC',
+            firstContactTime: sample.time - episode.elapsed,
+            consumedSeconds: episode.elapsed,
+            substeps: episode.substeps,
+          };
+        }
+      };
+    }
     this.newGame(0);
   }
 
@@ -176,11 +221,24 @@ export class MatchController {
       collection: this.collection.snapshot(),
       toast: this.toast,
       winnerText: this.winnerText,
+      ...(this.assembly ? { physics: this.assembly } : {}),
+      ...(this.execution ? { physicsExecution: this.execution } : {}),
     });
   }
 
   restore(snapshot: MatchSnapshot): void {
     const state = structuredClone(snapshot);
+    if (state.physics) validateAssembly(state.physics);
+    if (this.assembly && !state.physics)
+      throw Error('Cannot discard physical assembly while restoring a match');
+    if (
+      this.assembly &&
+      state.physics &&
+      (this.assembly.seed !== state.physics.seed || this.assembly.profile !== state.physics.profile)
+    )
+      throw Error('Cannot replace physical assembly while restoring a match');
+    this.assembly = state.physics;
+    this.execution = state.physicsExecution;
     // Keep identities stable: rendering caches the initial label offset by Ball object.
     if (
       this.balls.length === state.balls.length &&
@@ -188,6 +246,7 @@ export class MatchController {
     )
       for (let i = 0; i < this.balls.length; i++) {
         delete this.balls[i]!.pendingEffect;
+        delete this.balls[i]!.physicalSlot;
         Object.assign(this.balls[i]!, state.balls[i]);
       }
     else this.balls = state.balls;
@@ -228,9 +287,21 @@ export class MatchController {
     this.epoch++;
     const starter =
       firstPlayer ?? (this.match.winner !== null ? (this.match.winner === 0 ? 1 : 0) : 0);
-    this.balls =
-      this.experimentalRack?.(this.table, this.random) ??
-      (this.breakConfig === false ? createRack : createPerfectRack)(this.table, this.random);
+    if (this.assemblyOptions) {
+      const prepared = assembleBreak(
+        this.table,
+        this.assemblyOptions.profile,
+        this.assemblyOptions.nextSeed(),
+      );
+      this.balls = prepared.balls;
+      this.assembly = prepared.assembly;
+    } else {
+      this.assembly = undefined;
+      this.balls =
+        this.experimentalRack?.(this.table, this.random) ??
+        (this.breakConfig === false ? createRack : createPerfectRack)(this.table, this.random);
+    }
+    this.execution = undefined;
     this.sim = createSimulation(this.table, this.balls);
     this.match = createMatch(starter);
     this.lastOutcome = null;
@@ -389,12 +460,14 @@ export class MatchController {
       this.showToast('Primeiro toque na caçapa onde vai encaçapar a bola 8', 'info');
       return false;
     }
-    // Só consome uma seed depois das validações: cancelamento/relógio não são saída.
-    if (this.match.isBreak && this.breakConfig !== false)
+    // Configured assemblies draw once at construction, never at input/reconnection.
+    // Historical injected laboratories retain their explicit seed-provider contract.
+    const config = this.assembly ? this.assembly.config : this.breakConfig;
+    if (this.match.isBreak && config !== false)
       this.sim.breakPhysics = new BreakPhysicsContext(
         this.balls,
-        this.breakSeed(),
-        this.breakConfig,
+        this.assembly?.seed ?? this.breakSeed(),
+        config,
       );
     else delete this.sim.breakPhysics;
     this.recorder = new ShotRecorder(isOnEight(this.match, this.match.turn, this.balls));
