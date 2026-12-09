@@ -12,6 +12,7 @@ import {
   type RoomEvent,
 } from '../../../packages/protocol/src';
 import type { ShotExecutor } from './pool';
+import { isBreakProfile, type BreakProfileId } from '../../../packages/game/src/breakProfiles';
 
 export interface Connection {
   id: string;
@@ -68,6 +69,8 @@ export interface ManagerOptions {
   maxRooms?: number;
   maxSessions?: number;
   maxRoomAgeMs?: number;
+  /** Server-side only; client queue/URL never selects online physics. */
+  breakProfile?: BreakProfileId;
 }
 export class RoomManager {
   readonly sessions = new Map<string, Session>();
@@ -82,6 +85,7 @@ export class RoomManager {
   private readonly maxRooms: number;
   private readonly maxSessions: number;
   private readonly maxRoomAgeMs: number;
+  private readonly breakProfile: BreakProfileId;
   readonly metrics = {
     matched: 0,
     shots: 0,
@@ -102,6 +106,8 @@ export class RoomManager {
     this.maxRooms = options.maxRooms ?? 50;
     this.maxSessions = options.maxSessions ?? 1000;
     this.maxRoomAgeMs = options.maxRoomAgeMs ?? 7200000;
+    this.breakProfile = options.breakProfile ?? 'standard';
+    if (!isBreakProfile(this.breakProfile)) throw Error('Invalid authoritative break profile');
   }
   private digest(token: string) {
     return createHash('sha256').update(token).digest('hex');
@@ -445,6 +451,7 @@ export class RoomManager {
         false,
         undefined,
         TABLES[tableId].spec,
+        { profile: this.breakProfile, nextSeed: () => seed },
       );
       const room: Room = {
         id,
