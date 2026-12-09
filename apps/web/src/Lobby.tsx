@@ -7,6 +7,9 @@ import { isTurnSyncError } from './network/commandError';
 import { ConnectionNotice } from './ui/ConnectionNotice';
 import { AudioCredits } from './ui/AudioCredits';
 import type { SoundEngine } from './audio/SoundEngine';
+import type { BreakProfileId } from '../../../packages/game/src/breakProfiles';
+import { secureBreakSeed } from './game/breakSeed';
+import { createOfflineGame } from './game/offlineGame';
 import './styles/lobby.css';
 
 function serverUrl() {
@@ -24,7 +27,13 @@ function mutedPreference() {
     return false;
   }
 }
-export function Lobby() {
+export function Lobby({
+  laboratoryProfile,
+  replaySeed,
+}: {
+  laboratoryProfile?: BreakProfileId;
+  replaySeed?: string;
+} = {}) {
   const [screen, setScreen] = useState<'menu' | 'offline' | 'online'>('menu'),
     [tableId, setTableId] = useState<TableId>('7ft');
   const [offlineTable, setOfflineTable] = useState<TableId>('7ft'),
@@ -56,14 +65,25 @@ export function Lobby() {
     return () => clearInterval(t);
   }, [screen]);
   const createOffline = useCallback(
-    (sound: SoundEngine) =>
-      new GameController(sound, undefined, undefined, false, undefined, TABLES[offlineTable].spec),
-    [offlineTable],
+    (sound: SoundEngine) => {
+      const game = createOfflineGame(
+        offlineTable,
+        sound,
+        laboratoryProfile,
+        replaySeed ? () => replaySeed : secureBreakSeed,
+      );
+      if (import.meta.env.DEV)
+        (window as unknown as { __breakGame: GameController }).__breakGame = game;
+      return game;
+    },
+    [offlineTable, laboratoryProfile, replaySeed],
   );
   const remote = client.game;
   const createOnline = useCallback(
     (sound: SoundEngine) => {
       remote!.attachAudio(sound);
+      if (import.meta.env.DEV)
+        (window as unknown as { __breakGame: GameController }).__breakGame = remote!;
       return remote!;
     },
     [remote],
@@ -118,6 +138,11 @@ export function Lobby() {
     return (
       <>
         <App createGame={createOffline} onExit={() => setConfirm(true)} muted={muted} />
+        {laboratoryProfile && (
+          <aside className="online-state" data-break-lab>
+            {laboratoryProfile} · experimental, não aprovado · <a href="/">Padrão</a>
+          </aside>
+        )}
         {confirm && (
           <Confirm
             title="Voltar ao menu?"
@@ -159,6 +184,11 @@ export function Lobby() {
                 : 'Partida online · relógio do servidor'
             : `Reconectando · tentativa ${online.attempt}/10`}
         </div>
+        {room.world.physics?.profile !== undefined && room.world.physics.profile !== 'standard' && (
+          <aside className="online-state" data-break-lab style={{ top: '24px' }}>
+            Servidor experimental · {room.world.physics.profile} · não aprovado
+          </aside>
+        )}
         <ConnectionNotice
           message={notice ?? online.error}
           onDismiss={
@@ -261,6 +291,12 @@ export function Lobby() {
             SINUCA <span>8</span>
           </h1>
           <p>Escolha sua mesa. Prepare a próxima tacada.</p>
+          {laboratoryProfile && (
+            <p data-break-lab>
+              Laboratório offline: {laboratoryProfile}. No multiplayer, vale somente a configuração
+              do servidor.
+            </p>
+          )}
         </header>
         <section aria-labelledby="tables-title">
           <h2 id="tables-title">Duas mesas. Seu jogo.</h2>

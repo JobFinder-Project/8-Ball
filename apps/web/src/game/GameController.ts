@@ -7,6 +7,7 @@ import {
   type TableSpec,
 } from '@sinuca/core';
 import { secureBreakSeed } from './breakSeed';
+import type { BreakAssemblyOptions } from '../../../../packages/game/src/breakProfiles';
 export type {
   GameAudio,
   GameView,
@@ -26,6 +27,7 @@ export class GameController extends MatchController {
     breakConfig: Partial<BreakPhysicsConfig> | false = false,
     experimentalRack?: (table: TableGeometry, random: () => number) => Ball[],
     tableSpec: TableSpec = TABLE_7FT,
+    assembly?: BreakAssemblyOptions,
   ) {
     const gate = { enabled: true };
     const safeAudio: GameAudio | undefined = audio
@@ -50,7 +52,7 @@ export class GameController extends MatchController {
           },
         }
       : undefined;
-    super(safeAudio, random, breakSeed, breakConfig, experimentalRack, tableSpec);
+    super(safeAudio, random, breakSeed, breakConfig, experimentalRack, tableSpec, assembly);
     this.audioGate = gate;
   }
   override get canAct(): boolean {
