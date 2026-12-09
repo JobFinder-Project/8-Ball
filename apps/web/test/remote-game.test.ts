@@ -5,6 +5,7 @@ import type { OnlineClient } from '../src/network/OnlineClient';
 import type { RoomSnapshot } from '../../../packages/protocol/src';
 import { AimGuide } from '../src/render/AimGuide';
 import { SceneRenderer } from '../src/render/SceneRenderer';
+import { CommandRejectedError } from '../src/network/commandError';
 
 function setup(self: 0 | 1 = 0) {
   const client = { fire: vi.fn(), request: vi.fn(async () => ({})), sync: vi.fn() };
@@ -39,6 +40,19 @@ afterEach(() => {
 });
 
 describe('apresentação remota sem autoridade de entrada', () => {
+  it.each(['STALE_TURN', 'WRONG_PHASE'])(
+    'destrava uma tacada rejeitada sem duplicar a sincronização de STALE_TURN (%s)',
+    async (code) => {
+      const { game, client } = setup();
+      client.request.mockRejectedValueOnce(new CommandRejectedError(code, 'rejected'));
+      game.setPower(0.5);
+      expect(game.shoot()).toBe(true);
+      expect(game.canAct).toBe(false);
+      await vi.waitFor(() => expect(game.canAct).toBe(true));
+      expect(client.sync).toHaveBeenCalledTimes(code === 'STALE_TURN' ? 0 : 1);
+      game.setConnection(false);
+    },
+  );
   it('mostra o taco e a mira do adversário sem liberar seus controles', () => {
     const { game, client, state } = setup(1);
     state.world.aim = 0.7;

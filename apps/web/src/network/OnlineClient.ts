@@ -8,6 +8,7 @@ import {
 import type { PlayerIndex } from '@sinuca/core';
 import type { TableId } from '../../../../packages/game/src/tables';
 import { RemoteGameController } from './RemoteGameController';
+import { CommandRejectedError } from './commandError';
 type Ack = Extract<ServerMessage, { type: 'ack' }>;
 export interface OnlineView {
   connection: 'offline' | 'connecting' | 'online' | 'retrying' | 'error' | 'replaced';
@@ -25,7 +26,6 @@ const ERRORS: Record<string, string> = {
     'O servidor reiniciou ou a sessão expirou. A partida anterior não será convertida em derrota por falha do servidor.',
   CAPACITY: 'O servidor está cheio. Tente novamente mais tarde.',
   NOT_YOUR_TURN: 'Aguarde sua vez.',
-  STALE_TURN: 'A vez mudou. O estado atual foi recuperado.',
   INVALID_PLACEMENT: 'Posição inválida para a branca.',
   POCKET_CALL_REQUIRED: 'Escolha a caçapa da bola 8.',
   MATCH_ALREADY_STARTED: 'A partida já começou. Use Desistir para encerrá-la.',
@@ -66,6 +66,8 @@ export class OnlineClient {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private stopped = true;
   private wantedQueue: TableId | null = null;
+  private searchTable: TableId | null = null;
+  private renewedSearchSession = false;
   private lastReceived = 0;
   private token: string | null = null;
   private readyRoom: string | null = null;
@@ -126,6 +128,8 @@ export class OnlineClient {
   connect(tableId?: TableId): void {
     if (tableId) {
       this.wantedQueue = tableId;
+      this.searchTable = tableId;
+      this.renewedSearchSession = false;
       this.mark(true, tableId);
     }
     this.stopped = false;
@@ -263,6 +267,7 @@ export class OnlineClient {
       )
         return;
       this.wantedQueue = null;
+      this.searchTable = null;
       this.mark(false, message.snapshot.tableId);
       this.serverOffset = message.snapshot.serverTime - performance.now();
       if (!this.game || this.view.room?.roomId !== message.snapshot.roomId)
@@ -291,18 +296,55 @@ export class OnlineClient {
         clearTimeout(p.timer);
         this.pending.delete(message.commandId);
         if (message.ok) p.resolve(message);
-        else p.reject(Error(onlineError(message.code ?? 'REJECTED')));
+        else {
+          const code = message.code ?? 'REJECTED';
+          p.reject(new CommandRejectedError(code, onlineError(code)));
+        }
       }
       this.game?.ack(message.commandId, message.ok);
       if (!message.ok) {
-        this.update({ error: onlineError(message.code ?? 'REJECTED') });
+        // A late input from the previous turn is an expected network race.
+        // Refresh silently, without claiming the rejected action succeeded.
+        if (message.code !== 'STALE_TURN')
+          this.update({ error: onlineError(message.code ?? 'REJECTED') });
         if (this.view.room) this.fire({ type: 'sync' });
       }
     } else if (message.type === 'error') {
-      if (message.code === 'SESSION_EXPIRED' || message.code === 'INVALID_PROTOCOL') {
-        this.stopped = true;
+      if (
+        message.code === 'SESSION_EXPIRED' &&
+        !this.view.room &&
+        this.searchTable &&
+        !this.renewedSearchSession
+      ) {
+        // The user requested a search, not recovery of an existing match. A
+        // sleeping/replaced process may no longer recognize the stored guest.
+        // Detach the old socket before opening a fresh one so its close/error
+        // events cannot overwrite the new connection. Never replay old commands.
+        const tableId = this.searchTable;
+        this.stop();
+        this.renewedSearchSession = true;
+        this.token = null;
+        this.sessionId = null;
+        this.game = null;
+        this.readyRoom = null;
+        this.write(TOKEN, null);
+        this.wantedQueue = tableId;
+        this.mark(true, tableId);
+        this.update({ queue: null, queuedAt: null, self: null, error: null, attempt: 0 });
+        this.stopped = false;
+        this.open();
+        return;
       }
-      this.update({ connection: 'error', error: onlineError(message.code) });
+      if (message.code === 'SESSION_EXPIRED' || message.code === 'INVALID_PROTOCOL') {
+        this.stop();
+      }
+      this.update({
+        connection: 'error',
+        error:
+          message.code === 'SESSION_EXPIRED' && !this.view.room && this.searchTable
+            ? 'Não foi possível renovar a sessão de convidado. Volte ao menu e tente novamente.'
+            : onlineError(message.code),
+      });
     } else if (message.type === 'replaced') {
       this.stopped = true;
       this.game?.setConnection(false);
@@ -356,24 +398,34 @@ export class OnlineClient {
       } else this.fire({ type: 'sync' });
     } else if (!this.stopped && !this.socket) this.open();
   };
+  dismissError = () => {
+    if (this.view.connection === 'online') this.update({ error: null });
+  };
   async leave() {
     await this.request({ type: 'leave' });
     this.wantedQueue = null;
+    this.searchTable = null;
     this.write(ACTIVE, null);
   }
   cancel() {
     this.wantedQueue = null;
+    this.searchTable = null;
     return this.request({ type: 'cancel' });
   }
   cancelLocalSearch() {
     // Only used before a queue/room has been acknowledged by the server.
     this.wantedQueue = null;
+    this.searchTable = null;
     this.write(ACTIVE, null);
     this.stop();
   }
   clearSession() {
     this.stop();
     this.token = null;
+    this.wantedQueue = null;
+    this.searchTable = null;
+    this.renewedSearchSession = false;
+    this.readyRoom = null;
     this.write(TOKEN, null);
     this.write(ACTIVE, null);
     this.game = null;

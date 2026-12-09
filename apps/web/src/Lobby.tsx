@@ -3,6 +3,8 @@ import { App } from './App';
 import { GameController } from './game/GameController';
 import { TABLES, type TableId } from '../../../packages/game/src/tables';
 import { OnlineClient } from './network/OnlineClient';
+import { isTurnSyncError } from './network/commandError';
+import { ConnectionNotice } from './ui/ConnectionNotice';
 import { AudioCredits } from './ui/AudioCredits';
 import type { SoundEngine } from './audio/SoundEngine';
 import './styles/lobby.css';
@@ -66,6 +68,14 @@ export function Lobby() {
     },
     [remote],
   );
+  const commandFailed = (error: unknown) => {
+    if (isTurnSyncError(error)) {
+      setNotice(null);
+      setConfirm(false);
+      return;
+    }
+    setNotice(String(error));
+  };
   const returnOnline = async () => {
     try {
       await client.leave();
@@ -74,7 +84,7 @@ export function Lobby() {
       setConfirm(false);
       setNotice(null);
     } catch (error) {
-      setNotice(String(error));
+      commandFailed(error);
     }
   };
   const cancel = async () => {
@@ -87,7 +97,7 @@ export function Lobby() {
       await client.cancel();
       await returnOnline();
     } catch (error) {
-      setNotice(String(error));
+      commandFailed(error);
     }
   };
   const resign = async () => {
@@ -96,7 +106,7 @@ export function Lobby() {
       await client.request({ type: 'resign', roomId: room.roomId, turnId: room.turnId });
       setConfirm(false);
     } catch (error) {
-      setNotice(String(error));
+      commandFailed(error);
     }
   };
   const names = room
@@ -149,19 +159,17 @@ export function Lobby() {
                 : 'Partida online · relógio do servidor'
             : `Reconectando · tentativa ${online.attempt}/10`}
         </div>
-        {(notice || online.error) && (
-          <div className="online-error" role="alert">
-            {notice ?? online.error}
-            <button
-              onClick={() => {
-                setNotice(null);
-                client.sync();
-              }}
-            >
-              Sincronizar
-            </button>
-          </div>
-        )}
+        <ConnectionNotice
+          message={notice ?? online.error}
+          onDismiss={
+            notice || online.connection === 'online'
+              ? () => {
+                  setNotice(null);
+                  client.dismissError();
+                }
+              : undefined
+          }
+        />
         {(online.connection === 'error' || online.connection === 'replaced') && (
           <div className="online-retry">
             {online.connection === 'error' && (

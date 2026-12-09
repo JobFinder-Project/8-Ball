@@ -2,6 +2,7 @@ import { createRandom, type PlayerIndex, type Spin, type Vec2 } from '@sinuca/co
 import { Matrix4, Quaternion } from 'three';
 import { GameController, type GameAudio } from '../game/GameController';
 import type { OnlineClient } from './OnlineClient';
+import { isTurnSyncError } from './commandError';
 import type { RoomSnapshot, RoomEvent } from '../../../../packages/protocol/src';
 import { TABLES, type TableId } from '../../../../packages/game/src/tables';
 export class RemoteGameController extends GameController {
@@ -150,9 +151,10 @@ export class RemoteGameController extends GameController {
       .then(() => {
         this.shotPending = false;
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         this.shotPending = false;
-        this.client.sync();
+        // STALE_TURN already requests an official snapshot in OnlineClient.
+        if (!isTurnSyncError(error)) this.client.sync();
       });
     return true;
   }
